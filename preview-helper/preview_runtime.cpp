@@ -33,9 +33,9 @@ namespace {
 constexpr wchar_t kWindowClass[] = L"MacTypePreview32Window";
 constexpr UINT_PTR kStatusTimer = 1;
 constexpr UINT kSaveComplete = WM_APP + 1;
-constexpr int kFaceCombo = 1001;
-constexpr int kSizeCombo = 1002;
-constexpr int kEditControl = 1003;
+constexpr INT_PTR kFaceCombo = 1001;
+constexpr INT_PTR kSizeCombo = 1002;
+constexpr INT_PTR kEditControl = 1003;
 
 enum Action {
   kNoAction,
