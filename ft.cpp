@@ -1319,10 +1319,11 @@ public:
 
 bool IsSFNTNameMatch(const FT_Face& face, FT_UInt nameID, wstring name) {
 	// get sfnt name by platform id
+	// string_len is a byte count; passing it as a wchar_t count reads past the end of the name buffer
 	auto getSfntName = [](FT_SfntName& fn)->wstring {
 		switch (fn.platform_id) {
 		case 0: {
-			return wstring(reinterpret_cast<wchar_t*>(fn.string), fn.string_len);
+			return wstring(reinterpret_cast<wchar_t*>(fn.string), fn.string_len / sizeof(wchar_t));
 		}
 		case 1: {
 			//	macintosh
@@ -1333,7 +1334,7 @@ bool IsSFNTNameMatch(const FT_Face& face, FT_UInt nameID, wstring name) {
 			switch (fn.encoding_id) {
 			case 0:
 			case 1: {
-				return to_utf16le(wstring(reinterpret_cast<wchar_t*>(fn.string), fn.string_len));
+				return to_utf16le(wstring(reinterpret_cast<wchar_t*>(fn.string), fn.string_len / sizeof(wchar_t)));
 			}
 			default:
 				return to_wide_string(string(reinterpret_cast<char*>(fn.string), fn.string_len));
