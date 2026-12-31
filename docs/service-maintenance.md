@@ -69,6 +69,8 @@ Reboot, multi-session, AppInit, and migration remain `UNKNOWN` until their dispa
 | one target inaccessible or unsupported | Keep global Ready if infrastructure remains healthy; the target is skipped fail-closed. |
 | `injection-rights-stripped` | Another product's kernel callback removed `PROCESS_VM_OPERATION`, `PROCESS_VM_WRITE` or `PROCESS_CREATE_THREAD` from the handle while the open still succeeded. Injection into that target is impossible, not broken; the target is skipped and health stays Ready. |
 | observer or protected-runtime failure | Mark global health degraded/failed and stop claiming active integration. |
+| a program faults in `MacType64.Core.dll_unloaded` or `MacType.Core.dll_unloaded` | The 레거시 서비스 was stopped while that program was running. Use the restart route of the migration instead of the immediate one. |
+| migration waits for a restart | `restartPending` with the 레거시 서비스 Running and Disabled and the 신식 서비스 Stopped and Auto is the expected state. Restart Windows; shutting down with fast startup enabled does not complete it. |
 | migration failure | Restore the pinned runtime, original 레거시 서비스 configuration, and prior running state from the protected receipt. |
 
 Record unresolved machine behavior as `UNKNOWN`, with the missing precondition or evidence named explicitly.

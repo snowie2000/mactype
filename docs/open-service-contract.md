@@ -35,11 +35,28 @@ Session-change notifications enter a fixed-capacity nonblocking queue. A burst i
 
 ## Health contract
 
-SCM `Running` means only that the process is alive. Product UI may report system integration active only when protocol v1 health is `ready`, all required readiness fields are `ready`, an active profile digest is present, and no structured error exists. Migration removal additionally requires matching runtime/profile evidence from both x86 and x64 marker injections.
+SCM `Running` means only that the process is alive. Product UI may report system integration active only when protocol v1 health is `ready`, all required readiness fields are `ready`, an active profile digest is present, and no structured error exists. Migration removal additionally requires evidence of both an x86 and an x64 injection under the current runtime generation and profile.
+
+For each architecture the report carries `successCount`, `lastSuccess`, and `recentTargets`: the PID and creation time of up to 64 latest injections, all under the generation and profile of `lastSuccess`. A service draining its startup backlog replaces `lastSuccess` faster than an observer polls, so a caller looking for one particular process matches `recentTargets`. The migration smoke starts one detached x86 and one detached x64 marker together and waits up to 60 seconds, because a marker may queue behind a target whose helper runs to its 20-second bound. The markers are detached so the runtime's child relay leaves them to the service; a relayed process is skipped as already loaded and records no injection.
+
+`recentTargets` stays within protocol version 1. A reader that has it accepts reports without it. A Control Center or setup broker older than the field rejects a report that carries it and shows the service health as unknown. That happens after a downgrade that leaves the newer service in place, because the installer does not touch the service while a 레거시 서비스 is registered, and it lasts until the service is replaced by the matching version. Migration receipts keep schema version 4 with the same limit: a release that accepts only the display name `MacType`, or only the `legacy-stopped` stage, cannot continue a receipt written by a later one.
 
 ## Migration contract
 
-Migration is explicit and reversible:
+Migration is explicit and reversible. The 레거시 서비스 is accepted under both display names official installations carry, `MacType Service` (the name in `MacTray.exe`'s own service definition) and `MacType`; the image path, account, type, start type, error control, and the single `winmgmt` dependency pin its identity.
+
+Stopping a running 레거시 서비스 unloads its module from every live program, and a program still executing inside that module crashes. Two routes therefore exist, and the restart route is the default while the 레거시 서비스 is running.
+
+The restart route leaves the running service alone:
+
+1. classify and back up as below;
+2. set only the start type of the 레거시 서비스 to disabled;
+3. publish the same profile and register the 신식 서비스 for automatic start without starting it;
+4. verify that it is registered, stopped, and free of configuration drift, or restore the original start type and the previous 신식 서비스 state without stopping the 레거시 서비스.
+
+Until Windows restarts, status reports `restartPending`, the 레거시 서비스 keeps blocking activation, and an immediate migration stays available. The restart ends the 레거시 서비스, the 신식 서비스 starts, and verified removal continues from the same backup receipt. No injection is proved before the restart, so when live telemetry does not yet hold an x86 and an x64 injection under the current generation and profile, verified removal runs the smoke itself before it deletes anything. An immediate migration that fails while a restart is pending goes back to pending; it never leaves both services starting automatically. Removing the 신식 서비스 while a restart is pending, or a broker that died before registering it, restores the automatic start of the 레거시 서비스. A hybrid shutdown (fast startup) resumes services instead of restarting them and does not complete the hand-over.
+
+The immediate route:
 
 1. classify the 레거시 서비스 using the strict official layout;
 2. back up SCM configuration, registry export, `MacType.ini`, and the selected profile under the protected migration root;
