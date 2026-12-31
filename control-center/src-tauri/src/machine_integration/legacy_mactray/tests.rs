@@ -481,11 +481,25 @@ fn service_metadata_must_match_the_official_configuration() {
 }
 
 #[test]
-fn ownership_requires_exact_display_name_and_exactly_one_winmgmt_dependency() {
+fn ownership_accepts_both_official_display_names() {
+    let path = Path::new(r"C:\Program Files\MacType\MacTray.exe");
+    for display_name in ["MacType", "MacType Service"] {
+        let mut configuration = official_configuration(path);
+        configuration.display_name = display_name.to_owned();
+        assert_eq!(
+            classify_configuration(&configuration, path),
+            ServicePresence::Owned,
+            "{display_name}"
+        );
+    }
+}
+
+#[test]
+fn ownership_requires_an_official_display_name_and_exactly_one_winmgmt_dependency() {
     let path = Path::new(r"C:\Program Files\MacType\MacTray.exe");
 
     let mut wrong_display = official_configuration(path);
-    wrong_display.display_name = "MacType Service".to_owned();
+    wrong_display.display_name = "MacType legacy renderer".to_owned();
     assert_eq!(
         classify_configuration(&wrong_display, path),
         ServicePresence::Foreign

@@ -85,7 +85,7 @@ fn receipt_rejects_nonempty_load_order_group_or_nonzero_tag() {
 }
 
 #[test]
-fn receipt_requires_the_exact_legacy_display_name_and_dependency_set() {
+fn receipt_requires_an_official_display_name_and_the_exact_dependency_set() {
     let root = Path::new(r"C:\Program Files\MacType");
     let mut configuration = ServiceConfiguration {
         display_name: "MacType".to_owned(),
@@ -100,6 +100,9 @@ fn receipt_requires_the_exact_legacy_display_name_and_dependency_set() {
     };
 
     configuration.display_name = "MacType Service".to_owned();
+    validate_service_configuration(root, &configuration).unwrap();
+
+    configuration.display_name = "MacType legacy renderer".to_owned();
     assert!(validate_service_configuration(root, &configuration).is_err());
 
     configuration.display_name = "MacType".to_owned();

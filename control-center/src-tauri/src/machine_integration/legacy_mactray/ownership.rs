@@ -9,6 +9,13 @@ const MACTYPE_SERVICE_START: u32 = 2;
 // identity), so a disabled service with the owned shape is still ours.
 const MACTYPE_SERVICE_START_DISABLED: u32 = 4;
 const MACTYPE_SERVICE_ERROR: u32 = 1;
+/// MacTray.exe carries "MacType Service" in its own service definition; other
+/// official installations carry the bare name.
+const MACTYPE_DISPLAY_NAMES: [&str; 2] = ["MacType", "MacType Service"];
+
+pub(crate) fn is_official_display_name(display_name: &str) -> bool {
+    MACTYPE_DISPLAY_NAMES.contains(&display_name)
+}
 
 pub(super) fn service_command_path(path: &Path) -> String {
     let path = path.to_string_lossy();
@@ -42,7 +49,7 @@ pub(super) fn classify_configuration(
             MACTYPE_SERVICE_START | MACTYPE_SERVICE_START_DISABLED
         )
         || configuration.error_control != MACTYPE_SERVICE_ERROR
-        || configuration.display_name != "MacType"
+        || !is_official_display_name(&configuration.display_name)
         || configuration.load_order_group.is_some()
         || configuration.tag_id != 0
         || !configuration.account.eq_ignore_ascii_case("LocalSystem")

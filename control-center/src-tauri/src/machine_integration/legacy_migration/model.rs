@@ -1,6 +1,6 @@
 use super::super::legacy_mactray::{
     LegacyScmSnapshot, LegacyServiceStatus, ServiceConfiguration, ServicePresence,
-    ServiceRuntimeState,
+    ServiceRuntimeState, is_official_display_name,
 };
 use super::super::open_service::action_failure::{ActionBlocker, ActionFailure};
 use serde::{Deserialize, Serialize};
@@ -268,7 +268,7 @@ pub(super) fn validate_service_configuration(
     if configuration.service_type != 0x10
         || configuration.start_type != 2
         || configuration.error_control != 1
-        || configuration.display_name != "MacType"
+        || !is_official_display_name(&configuration.display_name)
         || configuration.load_order_group.is_some()
         || configuration.tag_id != 0
         || !configuration.account.eq_ignore_ascii_case("LocalSystem")

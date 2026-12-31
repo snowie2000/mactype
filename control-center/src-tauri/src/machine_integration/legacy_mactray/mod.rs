@@ -20,6 +20,7 @@ pub(crate) use model::{
 use model::{require_stable_migration_state, snapshot_trigger_configuration};
 #[cfg(test)]
 use ownership::{classify_configuration, owned_service_configuration};
+pub(crate) use ownership::is_official_display_name;
 use ownership::{is_trusted_mactray_layout, status_from_configuration, with_capabilities};
 #[cfg(test)]
 use restore_contract::SERVICE_RESTORE_ORDER;
