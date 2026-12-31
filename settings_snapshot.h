@@ -6,6 +6,24 @@
 
 namespace settings_snapshot {
 
+// A process that hosts several MacType cores can name the one that renders, by the full
+// path of its module; every other core stays loaded without hooks.
+enum class RendererOwnership
+{
+    unclaimed,
+    self,
+    other,
+};
+
+template<class PathCompare>
+RendererOwnership ClassifyRendererOwnership(
+    const std::wstring& owner, const std::wstring& self, PathCompare samePath)
+{
+    if (owner.empty())
+        return RendererOwnership::unclaimed;
+    return samePath(owner, self) ? RendererOwnership::self : RendererOwnership::other;
+}
+
 struct AdmissionLists final
 {
     std::set<std::wstring> excludeModules;

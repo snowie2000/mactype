@@ -1737,7 +1737,11 @@ CFontSubstitutesInfo::lookup(LOGFONT& lf) const
 			if (!(buff = FontNameCache.Find(inName)))
 			{
 				mylf.lfClipPrecision = FONT_MAGIC_NUMBER;
-				HFONT tempfont = CreateFontIndirect(&mylf);
+				HFONT tempfont;
+				{
+					const CEngineFontRequest engineFont;
+					tempfont = CreateFontIndirect(&mylf);
+				}
 				HDC dc = CreateCompatibleDC(NULL);
 				HFONT oldfont = SelectFont(dc, tempfont);
 				ORIG_GetTextFaceW(dc, LF_FACESIZE, mylf.lfFaceName);

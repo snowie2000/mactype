@@ -303,6 +303,24 @@ int wrapped_text_height(HDC dc, const RECT& area, const std::wstring& text, int 
   return y - area.top;
 }
 
+/// Turns MacType off for as long as it lives, so fonts created and text drawn
+/// inside the scope are Windows' own.
+class RenderSuspension {
+ public:
+  explicit RenderSuspension(IControlCenter* control_center)
+      : control_center_(control_center && control_center->EnableRender(FALSE) ? control_center
+                                                                              : nullptr) {}
+  ~RenderSuspension() {
+    if (control_center_) control_center_->EnableRender(TRUE);
+  }
+  RenderSuspension(const RenderSuspension&) = delete;
+  RenderSuspension& operator=(const RenderSuspension&) = delete;
+  bool active() const { return control_center_ != nullptr; }
+
+ private:
+  IControlCenter* control_center_;
+};
+
 int measure_wrapped_text(HFONT font, int width, const std::wstring& text, int line_height) {
   HDC dc = CreateCompatibleDC(nullptr);
   if (!dc) return line_height;
@@ -424,6 +442,10 @@ bool PreviewRuntime::initialize(std::string& error) {
     return false;
   }
   com_initialized_ = true;
+  // The service injects its own core into every process, this one included. The
+  // parent names the owner at launch; naming it again in the loader's own
+  // spelling lets this core recognize itself.
+  SetEnvironmentVariableW(L"MACTYPE_RENDERER_OWNER", dll_path_.c_str());
   SetEnvironmentVariableW(L"MACTYPE_FORCE_LOAD", L"1");
   module_ = LoadLibraryExW(dll_path_.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
   if (!module_) {
@@ -1443,14 +1465,24 @@ std::unique_ptr<PreviewRuntime::CanvasBitmap> PreviewRuntime::render_native_canv
   if (mode == DisplayMode::sample || mode == DisplayMode::compare) {
     /* The canvas grows to hold every wrapped line, so a zoomed view scrolls
        through the sample instead of clipping it at the window's height. */
-    HFONT measure_font = create_sample_font(sample.font_face, sample.font_size_pt, dpi, sample.bold,
-                                            sample.italic);
     const int column_width = mode == DisplayMode::sample
                                  ? content_width - 2 * sample_margin
                                  : compare_half - 2 * scaled(10, dpi);
-    const int text_height =
-        measure_wrapped_text(measure_font, column_width, sample.text, sample_line_height);
-    DeleteObject(measure_font);
+    const auto measure = [&] {
+      HFONT font = create_sample_font(sample.font_face, sample.font_size_pt, dpi, sample.bold,
+                                      sample.italic);
+      const int measured =
+          measure_wrapped_text(font, column_width, sample.text, sample_line_height);
+      DeleteObject(font);
+      return measured;
+    };
+    int text_height = measure();
+    if (mode == DisplayMode::compare) {
+      /* A profile can substitute the sample's family, so the two halves may
+         wrap at different places. */
+      const RenderSuspension suspension(control_center_);
+      if (suspension.active()) text_height = std::max(text_height, measure());
+    }
     height = std::max(height, mode == DisplayMode::sample
                                   ? text_height + 2 * sample_margin
                                   : compare_header + text_height + scaled(10, dpi));
@@ -1512,27 +1544,23 @@ std::unique_ptr<PreviewRuntime::CanvasBitmap> PreviewRuntime::render_native_canv
     HFONT sample_font = create_sample_font(sample.font_face, sample.font_size_pt, dpi, sample.bold, sample.italic);
     previous_font = SelectObject(bitmap->dc, sample_font);
     wrapped_text_height(bitmap->dc, left, sample.text, sample_line_height, foreground);
-    const BOOL disabled = control_center_ ? control_center_->EnableRender(FALSE) : FALSE;
-    struct RenderRestore {
-      IControlCenter* control_center;
-      BOOL disabled;
-      ~RenderRestore() {
-        if (control_center && disabled) control_center->EnableRender(TRUE);
-      }
-    } restore{control_center_, disabled};
-    if (disabled) {
+    SelectObject(bitmap->dc, previous_font);
+    DeleteObject(sample_font);
+    const RenderSuspension suspension(control_center_);
+    if (suspension.active()) {
+      sample_font = create_sample_font(sample.font_face, sample.font_size_pt, dpi, sample.bold,
+                                       sample.italic);
+      previous_font = SelectObject(bitmap->dc, sample_font);
       wrapped_text_height(bitmap->dc, right, sample.text, sample_line_height, foreground);
-    } else {
       SelectObject(bitmap->dc, previous_font);
-      HGDIOBJ unavailable_previous = SelectObject(bitmap->dc, ui_font_);
+      DeleteObject(sample_font);
+    } else {
+      previous_font = SelectObject(bitmap->dc, ui_font_);
       SetTextColor(bitmap->dc, canvas_palette.muted);
       DrawTextW(bitmap->dc, labels.compare_unavailable.c_str(), -1, &right,
                 DT_CENTER | DT_VCENTER | DT_WORDBREAK);
-      SelectObject(bitmap->dc, unavailable_previous);
-      previous_font = SelectObject(bitmap->dc, sample_font);
+      SelectObject(bitmap->dc, previous_font);
     }
-    SelectObject(bitmap->dc, previous_font);
-    DeleteObject(sample_font);
   } else {
     RECT text_area{sample_margin, sample_margin, content_width - sample_margin, height - sample_margin};
     HFONT sample_font = create_sample_font(sample.font_face, sample.font_size_pt, dpi, sample.bold, sample.italic);

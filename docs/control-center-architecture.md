@@ -12,6 +12,14 @@ The parent starts the Helper directly with `std::process::Command`, redirected s
 
 The Helper validates an x86 PE image, `MacType.ini`, and `CreateControlCenter`. `EasyHK32.dll` is optional because the independent `Rel+Detours` package has no external EasyHook runtime dependency. Current public installers do not all export `DllGetVersion`, so that export is reported as an optional capability and `IControlCenter::GetVersion` is the authoritative core version. All `IControlCenter` mutation and GDI rendering remains in the x86 process.
 
+The 신식 서비스 injects its own core into the Helper like into any other process, and a core hooks
+the whole process, so two active cores would mix the applied profile into every preview. The parent
+therefore starts the Helper with `MACTYPE_RENDERER_OWNER` set to the selected `MacType.dll`: a core
+loaded from any other path stays loaded but installs no hooks. The owner also hooks font creation
+whatever `MacType.ini` selects, because the profile being previewed decides whether families are
+substituted. For the owner `EnableRender(FALSE)` turns off both drawing and substitution, which is what
+the native window's Windows half shows. Official cores ignore the variable.
+
 Preview pixels are rendered into a top-down 32-bit DIB and encoded through WIC. PNG bytes cross only the binary frame section. Tauri writes them under app-local data and the WebView reads the narrowly scoped asset URL; no base64 image is retained in application state.
 
 ## Profile boundary

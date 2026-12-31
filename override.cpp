@@ -6,6 +6,7 @@
 #include "fteng.h"
 #include "supinfo.h"
 #include "undocAPI.h"
+#include "engine_font.h"
 //#include "lrucache.hpp"
 
 #include <malloc.h>		// _alloca
@@ -50,6 +51,7 @@ CDCHwndCache DCHwndCache;
 CDCRefCache DCRef; // HDC reference count
 //CPaintBufferCache PaintBufferCache;
 wstring nullstring;
+extern HINSTANCE g_dllInstance;
 BOOL g_ccbRender = true;
 BOOL g_ccbCache = true;
 HFONT g_alterGUIFont = NULL;
@@ -77,8 +79,45 @@ BOOL IsValidDC(HDC hdc)
 
 }
 
+static wstring ModulePath(HMODULE module)
+{
+	wstring path(MAX_PATH, L'\0');
+	for (;;) {
+		const DWORD length = GetModuleFileNameW(module, &path[0], (DWORD)path.size());
+		if (length < path.size()) {
+			path.resize(length);
+			return path;
+		}
+		path.resize(path.size() * 2);
+	}
+}
+
+static settings_snapshot::RendererOwnership ProcessRendererOwnership()
+{
+	wstring owner;
+	DWORD length = GetEnvironmentVariableW(L"MACTYPE_RENDERER_OWNER", NULL, 0);
+	while (length > owner.size()) {
+		owner.resize(length);
+		length = GetEnvironmentVariableW(L"MACTYPE_RENDERER_OWNER", &owner[0], (DWORD)owner.size());
+	}
+	owner.resize(length);
+	return settings_snapshot::ClassifyRendererOwnership(owner, ModulePath(g_dllInstance),
+		[](const wstring& left, const wstring& right) {
+			return CompareStringOrdinal(left.c_str(), (int)left.size(),
+				right.c_str(), (int)right.size(), TRUE) == CSTR_EQUAL;
+		});
+}
+
+BOOL IsRendererOwner()
+{
+	return ProcessRendererOwnership() == settings_snapshot::RendererOwnership::self;
+}
+
 BOOL IsProcessExcluded()
 {
+	const settings_snapshot::RendererOwnership ownership = ProcessRendererOwnership();
+	if (ownership != settings_snapshot::RendererOwnership::unclaimed)
+		return ownership == settings_snapshot::RendererOwnership::other;
 	const CGdippSettings* pSettings = CGdippSettings::GetInstanceNoInit();
 	const auto lists = pSettings->Admission();
 	if (lists->useInclude)
@@ -88,6 +127,10 @@ BOOL IsProcessExcluded()
 
 BOOL IsProcessUnload()
 {
+	// A core that yields to another one still attaches: its injector expects a loaded
+	// module, and refusing to load would read as a failure.
+	if (ProcessRendererOwnership() != settings_snapshot::RendererOwnership::unclaimed)
+		return FALSE;
 	const CGdippSettings* pSettings = CGdippSettings::GetInstanceNoInit();
 	const auto lists = pSettings->Admission();
 	if (lists->useInclude)
@@ -661,14 +704,20 @@ HFONT WINAPI IMPL_CreateFontIndirectExW(CONST ENUMLOGFONTEXDV *penumlfex)
 {
 	if (!penumlfex) return NULL;
 	TRACE(L"Creating font \"%s\"\n", penumlfex->elfEnumLogfontEx.elfLogFont.lfFaceName);
+	if (CEngineFontRequest::Take())
 	{
-		if (penumlfex->elfEnumLogfontEx.elfLogFont.lfClipPrecision == FONT_MAGIC_NUMBER)
-		{		
-			TRACE(L"Engine font, Ignored, ");
-			((ENUMLOGFONTEXDV *)penumlfex)->elfEnumLogfontEx.elfLogFont.lfClipPrecision = 0;
-			return ORIG_CreateFontIndirectExW(penumlfex);
-		}
+		TRACE(L"Engine font, Ignored, ");
+		ENUMLOGFONTEXDV engineFont(*penumlfex);
+		engineFont.elfEnumLogfontEx.elfLogFont.lfClipPrecision = 0;
+		return ORIG_CreateFontIndirectExW(&engineFont);
 	}
+	// Another core's engine font keeps its mark until that core's own hook clears it.
+	if (penumlfex->elfEnumLogfontEx.elfLogFont.lfClipPrecision == FONT_MAGIC_NUMBER)
+		return ORIG_CreateFontIndirectExW(penumlfex);
+
+	// Applications other than the preview keep substitution when they turn rendering off.
+	if (!g_ccbRender && IsRendererOwner())
+		return ORIG_CreateFontIndirectExW(penumlfex);
 
 	/*
 		GetEnvironmentVariableW(L"MACTYPE_FONTSUBSTITUTES_ENV", NULL, 0);

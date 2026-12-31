@@ -20,6 +20,7 @@ use std::{
 use tauri::{AppHandle, Emitter};
 
 const DIAGNOSTIC_LIMIT: usize = 100;
+const PREVIEW_CORE: &str = "MacType.dll";
 
 fn helper_path() -> Result<PathBuf, String> {
     if let Some(explicit) = env::var_os("MACTYPE_PREVIEW_HELPER") {
@@ -93,12 +94,17 @@ impl HelperProcess {
     ) -> Result<Self, String> {
         let mut command = Command::new(helper_path()?);
         command.arg("--install-root").arg(install_root);
-        if engine == PreviewEngine::Plain {
-            command.arg("--engine").arg("plain");
-            // Set the existing renderer opt-out before process creation: the
-            // service can inject before the helper reaches its plain startup.
-            command.env_remove("MACTYPE_FORCE_LOAD");
-            command.env("MACTYPE_FORCE_EXCLUDE", "1");
+        // The service injects its core into the helper as well, possibly before
+        // main runs, so the renderer opt-outs are set at process creation.
+        match engine {
+            PreviewEngine::Mactype => {
+                command.env("MACTYPE_RENDERER_OWNER", install_root.join(PREVIEW_CORE));
+            }
+            PreviewEngine::Plain => {
+                command.arg("--engine").arg("plain");
+                command.env_remove("MACTYPE_FORCE_LOAD");
+                command.env("MACTYPE_FORCE_EXCLUDE", "1");
+            }
         }
         command
             .stdin(Stdio::piped())

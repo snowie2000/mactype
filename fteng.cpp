@@ -866,6 +866,7 @@ bool FreeTypeSysFontData::Init(LPCTSTR name, int weight, bool italic)
 	// 名前以外適当
 	if (pSettings->FontSubstitutes() < SETTING_FONTSUBSTITUTE_ALL)
 	{
+		const CEngineFontRequest engineFont;
 		hf = CreateFont(
 					12, 0, 0, 0, weight,
 					italic, FALSE, FALSE,
