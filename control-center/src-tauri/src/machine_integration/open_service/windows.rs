@@ -1,8 +1,8 @@
 use super::*;
 use mactype_service_contract::{
-    IMMUTABLE_RUNTIME_FILES, InjectionArchitecture, MAX_MIGRATION_RUNTIME_PIN_BYTES,
-    MAX_PROFILE_BYTES, MAX_RUNTIME_FILE_BYTES, MachinePaths, MigrationPinnedRuntime,
-    MigrationRuntimePin, runtime_generation_id, sha256_digest,
+    IMMUTABLE_RUNTIME_FILES, InjectedTarget, InjectionArchitecture,
+    MAX_MIGRATION_RUNTIME_PIN_BYTES, MAX_PROFILE_BYTES, MAX_RUNTIME_FILE_BYTES, MachinePaths,
+    MigrationPinnedRuntime, MigrationRuntimePin, runtime_generation_id, sha256_digest,
 };
 use mactype_service_platform::{KnownFolder, MachineKind, Process, ProcessAccess};
 use serde::Deserialize;
@@ -22,7 +22,7 @@ use windows_sys::Win32::{
         IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64, IMAGE_FILE_MACHINE_I386,
         IMAGE_FILE_MACHINE_UNKNOWN,
     },
-    System::Threading::CREATE_NO_WINDOW,
+    System::Threading::DETACHED_PROCESS,
 };
 
 #[cfg(test)]

@@ -46,27 +46,42 @@ fn runtime_generation_id_from_root(root: &Path) -> Result<String, String> {
     runtime_generation_id(&files).map_err(|error| error.to_string())
 }
 
-struct MarkerProcess(Child);
+struct MarkerProcess {
+    child: Child,
+    architecture: InjectionArchitecture,
+}
 
 impl MarkerProcess {
-    fn start(executable: &Path) -> Result<Self, String> {
+    /// Detached, because the runtime's child relay leaves detached children to
+    /// the service. A relayed marker already holds the runtime when the service
+    /// reaches it and is skipped, which records no injection.
+    fn start(architecture: InjectionArchitecture, executable: &Path) -> Result<Self, String> {
         let child = Command::new(executable)
-            .args(["-n", "30", "-w", "1000", "127.0.0.1"])
+            .args(["-n", "90", "-w", "1000", "127.0.0.1"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
+            .creation_flags(DETACHED_PROCESS)
             .spawn()
             .map_err(|error| error.to_string())?;
-        Ok(Self(child))
+        Ok(Self {
+            child,
+            architecture,
+        })
     }
 
-    fn pid(&self) -> u32 {
-        self.0.id()
+    fn target(&self) -> Result<InjectedTarget, String> {
+        let creation_time = Process::from_child(&self.child)
+            .and_then(|process| process.creation_time())
+            .map_err(|error| format!("could not identify the migration marker: {error}"))?;
+        Ok(InjectedTarget {
+            pid: self.child.id(),
+            creation_time,
+        })
     }
 
     fn exited(&mut self) -> Result<bool, String> {
-        self.0
+        self.child
             .try_wait()
             .map(|status| status.is_some())
             .map_err(|error| error.to_string())
@@ -75,25 +90,48 @@ impl MarkerProcess {
 
 impl Drop for MarkerProcess {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
 pub(super) fn system_injection_smoke(expected_digest: &str) -> Result<bool, String> {
+    // Both markers start before anything else here: once the service reaches
+    // this very process in its backlog, a relay may claim later children.
+    let mut markers = fixed_marker_executables()?
+        .into_iter()
+        .map(|(architecture, executable)| MarkerProcess::start(architecture, &executable))
+        .collect::<Result<Vec<_>, _>>()?;
+    let expected = markers
+        .iter()
+        .map(|marker| Ok((marker.architecture, marker.target()?)))
+        .collect::<Result<Vec<_>, String>>()?;
     let runtime_generation_id = protected_runtime_generation_id()?;
     let service_process_id = running_service_process_id()?;
-    for (architecture, executable) in fixed_marker_executables()? {
-        let mut marker = MarkerProcess::start(&executable)?;
-        if !wait_for_marker_injection(
-            &mut marker,
-            architecture,
-            &runtime_generation_id,
-            expected_digest,
-            service_process_id,
-        )? {
-            return Ok(false);
-        }
+    let deadline = Instant::now() + MARKER_TIMEOUT;
+    if !wait_for_marker_injections(
+        expected,
+        |architecture, target| {
+            read_health_for_scm_process(service_process_id).is_ok_and(|report| {
+                report.injection.injected(
+                    architecture,
+                    target,
+                    &runtime_generation_id,
+                    expected_digest,
+                )
+            })
+        },
+        || {
+            for marker in &mut markers {
+                if marker.exited()? {
+                    return Err("the fixed migration marker exited before injection".to_owned());
+                }
+            }
+            thread::sleep(MARKER_POLL);
+            Ok(Instant::now() < deadline)
+        },
+    )? {
+        return Ok(false);
     }
     read_verified_health_with(
         40,
@@ -188,36 +226,25 @@ pub(in crate::machine_integration::open_service) fn marker_x64_system_directory(
     }
 }
 
-fn wait_for_marker_injection(
-    marker: &mut MarkerProcess,
-    architecture: InjectionArchitecture,
-    runtime_generation_id: &str,
-    expected_digest: &str,
-    service_process_id: u32,
+/// The service serves one target at a time and lets a stuck helper run to its
+/// 20-second bound, so a marker queued behind one is injected only after that.
+const MARKER_TIMEOUT: Duration = Duration::from_secs(60);
+const MARKER_POLL: Duration = Duration::from_millis(100);
+
+fn wait_for_marker_injections(
+    mut pending: Vec<(InjectionArchitecture, InjectedTarget)>,
+    mut injected: impl FnMut(InjectionArchitecture, InjectedTarget) -> bool,
+    mut keep_waiting: impl FnMut() -> Result<bool, String>,
 ) -> Result<bool, String> {
-    const TIMEOUT: Duration = Duration::from_secs(20);
-    const POLL: Duration = Duration::from_millis(100);
-    let deadline = Instant::now() + TIMEOUT;
-    while Instant::now() < deadline {
-        if marker.exited()? {
-            return Err("the fixed migration marker exited before injection".to_owned());
+    loop {
+        pending.retain(|(architecture, target)| !injected(*architecture, *target));
+        if pending.is_empty() {
+            return Ok(true);
         }
-        if let Ok(report) = read_health_for_scm_process(service_process_id) {
-            let telemetry = match architecture {
-                InjectionArchitecture::X86 => &report.injection.x86,
-                InjectionArchitecture::X64 => &report.injection.x64,
-            };
-            if telemetry.last_success.as_ref().is_some_and(|success| {
-                success.pid == marker.pid()
-                    && success.runtime_generation_id == runtime_generation_id
-                    && success.profile_digest == expected_digest
-            }) {
-                return Ok(true);
-            }
+        if !keep_waiting()? {
+            return Ok(false);
         }
-        thread::sleep(POLL);
     }
-    Ok(false)
 }
 
 #[cfg(test)]
@@ -275,6 +302,76 @@ mod tests {
         assert!(!verified);
         assert_eq!(waits, 0);
         assert_eq!(observations.len(), 1);
+    }
+
+    fn marker(pid: u32) -> InjectedTarget {
+        InjectedTarget {
+            pid,
+            creation_time: u64::from(pid) + 1_000,
+        }
+    }
+
+    #[test]
+    fn smoke_finds_markers_the_service_has_already_moved_past() {
+        const GENERATION: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        const DIGEST: &str =
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let mut telemetry = mactype_service_contract::InjectionTelemetry::default();
+        for architecture in [InjectionArchitecture::X86, InjectionArchitecture::X64] {
+            for pid in 1..=30 {
+                telemetry.record_success(
+                    architecture,
+                    mactype_service_contract::InjectionSuccess {
+                        pid,
+                        creation_time: marker(pid).creation_time,
+                        session_id: 1,
+                        runtime_generation_id: GENERATION.to_owned(),
+                        profile_digest: DIGEST.to_owned(),
+                    },
+                );
+            }
+        }
+
+        let verified = wait_for_marker_injections(
+            vec![
+                (InjectionArchitecture::X86, marker(7)),
+                (InjectionArchitecture::X64, marker(8)),
+            ],
+            |architecture, target| telemetry.injected(architecture, target, GENERATION, DIGEST),
+            || panic!("both markers are already recorded"),
+        );
+
+        assert_eq!(verified, Ok(true));
+    }
+
+    #[test]
+    fn smoke_keeps_waiting_for_the_architecture_that_is_still_missing() {
+        let mut polls = 0;
+        let verified = wait_for_marker_injections(
+            vec![
+                (InjectionArchitecture::X86, marker(7)),
+                (InjectionArchitecture::X64, marker(8)),
+            ],
+            |architecture, _| architecture == InjectionArchitecture::X86,
+            || {
+                polls += 1;
+                Ok(polls < 3)
+            },
+        );
+
+        assert_eq!(verified, Ok(false));
+        assert_eq!(polls, 3);
+    }
+
+    #[test]
+    fn smoke_stops_when_a_marker_is_gone() {
+        let verified = wait_for_marker_injections(
+            vec![(InjectionArchitecture::X64, marker(8))],
+            |_, _| false,
+            || Err("the fixed migration marker exited before injection".to_owned()),
+        );
+
+        assert!(verified.unwrap_err().contains("exited before injection"));
     }
 
     #[test]

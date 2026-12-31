@@ -12,8 +12,9 @@ mod service_configuration;
 pub use broker::{BrokerCommand, BrokerCommandError, parse_broker_command};
 pub use health::{
     ArchitectureInjectionTelemetry, ComponentReadiness, HEALTH_PROTOCOL_VERSION,
-    HealthContractError, HealthReport, HealthState, InjectionArchitecture, InjectionSuccess,
-    InjectionTelemetry, ReadinessReport, StructuredServiceError,
+    HealthContractError, HealthReport, HealthState, InjectedTarget, InjectionArchitecture,
+    InjectionSuccess, InjectionTelemetry, MAX_RECENT_INJECTED_TARGETS, ReadinessReport,
+    StructuredServiceError,
 };
 pub use manifest::{
     IMMUTABLE_RUNTIME_FILES, MAX_RUNTIME_FILE_BYTES, ManifestError, RUNTIME_MANIFEST_SCHEMA,
