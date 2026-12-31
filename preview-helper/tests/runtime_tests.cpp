@@ -16,14 +16,31 @@ int fail(int code, std::string_view name) {
 
 }  // namespace
 
+namespace {
+
+/// The core compares the named owner with its own module path, so both have to be
+/// spelled alike.
+bool core_recognizes_itself_as_owner() {
+  std::array<wchar_t, 32768> owner{};
+  std::array<wchar_t, 32768> loaded{};
+  GetEnvironmentVariableW(L"MACTYPE_RENDERER_OWNER", owner.data(),
+                          static_cast<DWORD>(owner.size()));
+  GetModuleFileNameW(GetModuleHandleW(owner.data()), loaded.data(),
+                     static_cast<DWORD>(loaded.size()));
+  return _wcsicmp(owner.data(), loaded.data()) == 0;
+}
+
+}  // namespace
+
 int wmain(int argc, wchar_t** argv) {
   if (argc != 2) return fail(1, "arguments.fake-mactype-directory");
-  mactype::PreviewRuntime runtime(std::filesystem::path(argv[1]).wstring());
+  mactype::PreviewRuntime runtime(std::filesystem::path(argv[1]).wstring() + L'\\');
   std::string error;
   if (!runtime.initialize(error)) {
     std::cerr << error << '\n';
     return fail(2, "mactype.initialize");
   }
+  if (!core_recognizes_itself_as_owner()) return fail(16, "mactype.owner-is-the-loaded-core");
   if (runtime.hello_json().find("\"loadsMacType\":true") == std::string::npos) return fail(3, "mactype.hello.loads-mactype");
 
   mtpc::Frame request;

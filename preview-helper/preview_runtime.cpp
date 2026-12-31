@@ -390,7 +390,7 @@ struct PreviewRuntime::CanvasBitmap {
 PreviewRuntime::PreviewRuntime(std::wstring install_root, Engine engine)
     : engine_(engine),
       install_root_(engine == Engine::mactype ? full_path(install_root) : std::move(install_root)),
-      dll_path_(install_root_ + LR"(\MacType.dll)"),
+      dll_path_(full_path(install_root_ + LR"(\MacType.dll)")),
       ladder_sizes_(kNativeLadderSizes.begin(), kNativeLadderSizes.end()) {
   for (std::size_t index = 0; index < kNativeLabelBindings.size(); ++index) {
     labels_.*(kNativeLabelBindings[index].member) = kNativeLabelDefaults[index];
