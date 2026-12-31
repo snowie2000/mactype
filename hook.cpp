@@ -469,7 +469,10 @@ void HookFontCreation() {
 		hook_demand_CreateFontIndirectExW();
 		hook_demand_CreateFontIndirectW();
 	}
-	HookGdiplusFontCreation();
+	const CGdippSettings* pSettings = CGdippSettings::GetInstance();
+	if (pSettings->GdiPlus()) {
+		HookGdiplusFontCreation();	// hook into gdiplus.dll only when explicitly enabled
+	}
 }
 
 extern FT_Int * g_charmapCache;
