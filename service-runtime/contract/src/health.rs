@@ -126,11 +126,11 @@ impl InjectionTelemetry {
             InjectionArchitecture::X86 => &self.x86,
             InjectionArchitecture::X64 => &self.x64,
         };
-        telemetry
-            .last_success
-            .as_ref()
-            .is_some_and(|success| success.bound_to(generation_id, profile_digest))
-            && telemetry.recent_targets.contains(&target)
+        telemetry.last_success.as_ref().is_some_and(|success| {
+            success.bound_to(generation_id, profile_digest)
+                && ((success.pid, success.creation_time) == (target.pid, target.creation_time)
+                    || telemetry.recent_targets.contains(&target))
+        })
     }
 
     pub fn verified_for_migration(&self, generation_id: &str, profile_digest: &str) -> bool {

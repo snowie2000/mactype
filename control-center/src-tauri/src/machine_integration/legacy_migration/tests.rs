@@ -8,6 +8,7 @@ fn status(presence: ServicePresence) -> LegacyServiceStatus {
         win32_error: None,
         trusted_binary_available: true,
         registry_conflict: false,
+        start_disabled: false,
         can_remove: false,
         can_stop: false,
     }
@@ -108,6 +109,77 @@ fn receipt_requires_an_official_display_name_and_the_exact_dependency_set() {
     configuration.display_name = "MacType".to_owned();
     configuration.dependencies.push("RpcSs".to_owned());
     assert!(validate_service_configuration(root, &configuration).is_err());
+}
+
+fn live_snapshot(state: ServiceRuntimeState, start_type: u32) -> LegacyScmSnapshot {
+    serde_json::from_value(serde_json::json!({
+        "presence": "owned",
+        "state": state,
+        "configuration": {
+            "displayName": "MacType Service",
+            "binaryPath": r#""C:\Program Files\MacType\MacTray.exe" -service"#,
+            "serviceType": 0x10,
+            "startType": start_type,
+            "errorControl": 1,
+            "loadOrderGroup": null,
+            "tagId": 0,
+            "account": "LocalSystem",
+            "dependencies": ["winmgmt"],
+        },
+        "extended": {
+            "description": null,
+            "failureActions": {
+                "resetPeriodSeconds": 0,
+                "rebootMessage": null,
+                "command": null,
+                "actions": [],
+            },
+            "failureActionsOnNonCrash": false,
+            "delayedAutoStart": false,
+            "serviceSidType": 0,
+            "requiredPrivileges": [],
+            "preshutdownTimeoutMs": 180_000,
+            "triggers": "none",
+            "securityDescriptor": { "selfRelative": [1] },
+        },
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_backup_of_a_retired_service_restores_the_automatic_start() {
+    let root = Path::new(r"C:\Program Files\MacType");
+    for state in [ServiceRuntimeState::Running, ServiceRuntimeState::Stopped] {
+        let retired = live_snapshot(state, 4);
+        assert!(validate_service_configuration(root, &retired.configuration).is_err());
+
+        let backup = restorable_snapshot(retired);
+
+        validate_service_configuration(root, &backup.configuration).unwrap();
+    }
+}
+
+#[test]
+fn verified_removal_continues_from_a_stop_or_from_the_restart_that_replaced_it() {
+    let retired = live_snapshot(ServiceRuntimeState::Stopped, 4);
+    for stage in [
+        MigrationStage::BackupPrepared,
+        MigrationStage::LegacyStopped,
+    ] {
+        assert_eq!(removal_starts_from(Some(stage), &retired), Ok(stage));
+    }
+    for stage in [
+        None,
+        Some(MigrationStage::LegacyRemoved),
+        Some(MigrationStage::RollbackCompleted),
+    ] {
+        assert!(removal_starts_from(stage, &retired).is_err());
+    }
+
+    let still_running = live_snapshot(ServiceRuntimeState::Running, 4);
+    assert!(removal_starts_from(Some(MigrationStage::BackupPrepared), &still_running).is_err());
+    let stopped_by_hand = live_snapshot(ServiceRuntimeState::Stopped, 2);
+    assert!(removal_starts_from(Some(MigrationStage::BackupPrepared), &stopped_by_hand).is_err());
 }
 
 #[test]

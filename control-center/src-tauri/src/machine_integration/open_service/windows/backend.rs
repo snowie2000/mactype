@@ -1,5 +1,95 @@
 use super::*;
-use crate::machine_integration::legacy_migration;
+use crate::machine_integration::{legacy_mactray, legacy_migration};
+
+fn restart_is_pending() -> bool {
+    legacy_waits_for_restart(&legacy_mactray::status(false), &query())
+}
+
+fn resume_legacy() -> Result<(), ActionFailure> {
+    legacy_migration::cancel_retirement_at_restart().map_err(resume_failure)
+}
+
+/// Removes the new service. While a restart is pending that abandons the
+/// hand-over, so the legacy service has to start again after it.
+pub(in crate::machine_integration::open_service) fn remove_open_service(
+    remove: impl FnOnce() -> Result<(), ActionFailure>,
+) -> Result<(), ActionFailure> {
+    let legacy = legacy_mactray::status(false);
+    if legacy.presence == legacy_mactray::ServicePresence::Inaccessible {
+        return Err(ActionFailure::internal_at(
+            "observe legacy service",
+            "the legacy service cannot be queried, so removing the new one could leave neither starting with Windows",
+        ));
+    }
+    let restart_was_pending =
+        legacy.state == legacy_mactray::ServiceRuntimeState::Running && legacy.start_disabled;
+    let removed = remove();
+    if !restart_was_pending || (removed.is_err() && !open_service_goes_away()) {
+        return removed;
+    }
+    match (removed, resume_legacy()) {
+        (Err(removed), Err(resumed)) => Err(removed.append_detail(format!("; {resumed}"))),
+        (removed, resumed) => removed.and(resumed),
+    }
+}
+
+/// Whether the new service will not exist after a restart. A program that holds
+/// it open, such as the Services console, keeps a deleted service visible, and
+/// only a configuration change tells it from an installed one.
+fn open_service_goes_away() -> bool {
+    use mactype_service_platform::{ServiceAccess, ServiceControlManager, ServiceManagerAccess};
+    use windows_sys::Win32::{
+        Foundation::ERROR_SERVICE_MARKED_FOR_DELETE, System::Services::SERVICE_AUTO_START,
+    };
+
+    let status = query();
+    if matches!(
+        status.installation,
+        InstallationState::Absent | InstallationState::DeletePending
+    ) {
+        return true;
+    }
+    if status.backend != ServiceBackend::OpenSource {
+        return false;
+    }
+    let changed = ServiceControlManager::connect(ServiceManagerAccess::Connect)
+        .and_then(|manager| {
+            manager.open(
+                mactype_service_contract::effective_service_name(),
+                ServiceAccess::ChangeStartType,
+            )
+        })
+        .and_then(|service| match service {
+            Some(service) => service.set_start_type(SERVICE_AUTO_START).map(|()| true),
+            None => Ok(false),
+        });
+    match changed {
+        Ok(exists) => !exists,
+        Err(error) => error.raw_os_error() == Some(ERROR_SERVICE_MARKED_FOR_DELETE as i32),
+    }
+}
+
+/// Lets the legacy service start again when a broker died after disabling its
+/// start and before registering the service that takes over.
+pub(in crate::machine_integration::open_service) fn resume_legacy_without_successor()
+-> Result<(), ActionFailure> {
+    let legacy = legacy_mactray::status(false);
+    if legacy.state != legacy_mactray::ServiceRuntimeState::Running
+        || !legacy.start_disabled
+        || !legacy_migration::retirement_is_prepared().map_err(resume_failure)?
+        || !open_service_goes_away()
+    {
+        return Ok(());
+    }
+    resume_legacy()
+}
+
+fn resume_failure(error: String) -> ActionFailure {
+    ActionFailure::internal_at(
+        "restore legacy automatic start",
+        format!("the legacy service will not start after a restart: {error}"),
+    )
+}
 
 #[derive(Default)]
 pub(in crate::machine_integration::open_service) struct SystemMigrationBackend {
@@ -9,6 +99,10 @@ pub(in crate::machine_integration::open_service) struct SystemMigrationBackend {
 
 impl MigrationBackend for SystemMigrationBackend {
     type OpenServiceSnapshot = SystemOpenServiceSnapshot;
+
+    fn restart_is_pending(&mut self) -> bool {
+        restart_is_pending()
+    }
 
     fn prepare_legacy_backup(&mut self) -> Result<(), ActionFailure> {
         legacy_migration::prepare_backup().map(|_| ())
@@ -24,6 +118,10 @@ impl MigrationBackend for SystemMigrationBackend {
 
     fn stop_legacy(&mut self) -> Result<(), String> {
         legacy_migration::stop_legacy().map(|_| ())
+    }
+
+    fn retire_legacy_at_restart(&mut self) -> Result<(), String> {
+        legacy_migration::retire_legacy_at_restart()
     }
 
     fn publish_profile(
@@ -61,6 +159,47 @@ impl MigrationBackend for SystemMigrationBackend {
         combine_mutation_recording(operation, record_protected_mutations(snapshot, profile))
     }
 
+    fn register_open_service(
+        &mut self,
+        snapshot: &Self::OpenServiceSnapshot,
+    ) -> Result<(), String> {
+        ensure_open_service_unchanged(snapshot)?;
+        let profile = self
+            .published_profile
+            .as_deref()
+            .ok_or_else(|| "migration registration has no published profile receipt".to_owned())?;
+        let operation = (|| {
+            for action in migration_registration_actions(&snapshot.status)? {
+                run_setup(*action, None)?;
+            }
+            // Nothing starts the service here to prove it can, so check what the
+            // host refuses to start without: the profile beside its module.
+            let runtime = active_runtime_root(&fixed_machine_paths()?)?
+                .ok_or_else(|| "the registered runtime is unavailable".to_owned())?;
+            if read_bounded_regular_file(
+                &runtime.join("MacType.ini"),
+                MAX_PROFILE_BYTES as u64,
+                "registered runtime profile",
+            )? != profile
+            {
+                return Err("the registered runtime carries a different profile".to_owned());
+            }
+            let registered = query();
+            if registered.installation == InstallationState::Current
+                && !registered.configuration_drift
+                && registered.runtime == RuntimeState::Stopped
+            {
+                Ok(())
+            } else {
+                Err(format!(
+                    "the open service is not registered for the next start: installation={:?}, runtime={:?}, drift={}",
+                    registered.installation, registered.runtime, registered.configuration_drift
+                ))
+            }
+        })();
+        combine_mutation_recording(operation, record_protected_mutations(snapshot, profile))
+    }
+
     fn strict_ready(&mut self, expected_digest: &str) -> Result<bool, String> {
         wait_for_strict_ready_with(expected_digest, 200, query, || {
             std::thread::sleep(std::time::Duration::from_millis(50))
@@ -84,6 +223,14 @@ impl MigrationBackend for SystemMigrationBackend {
 
     fn restore_legacy(&mut self) -> Result<(), String> {
         legacy_migration::rollback().map(|_| ())
+    }
+
+    fn cancel_legacy_retirement(&mut self) -> Result<(), String> {
+        legacy_migration::cancel_retirement_at_restart()
+    }
+
+    fn retire_restored_legacy(&mut self) -> Result<(), String> {
+        legacy_migration::retire_restored_legacy_at_restart()
     }
 
     fn removal_verification(

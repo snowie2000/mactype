@@ -1,5 +1,5 @@
-use super::MigrationVerification;
 use crate::machine_integration::{legacy_mactray, legacy_migration};
+use crate::service_contract::{InstallationState, SystemServiceStatus};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Serialize)]
@@ -16,6 +16,28 @@ pub(crate) struct LegacyMacTrayStatus {
     pub migration_available: bool,
     pub migration_backup_available: bool,
     pub blocks_activation: bool,
+    /// The legacy service still runs but no longer starts, and the new service
+    /// is installed: a Windows restart completes the hand-over.
+    pub restart_pending: bool,
+}
+
+/// Whether the next Windows restart hands over from the legacy service. A
+/// registered new service counts in any version: it starts at that restart,
+/// so the legacy one must not start with it.
+pub(super) fn legacy_waits_for_restart(
+    legacy: &legacy_mactray::LegacyServiceStatus,
+    new_service: &SystemServiceStatus,
+) -> bool {
+    matches!(
+        legacy.presence,
+        legacy_mactray::ServicePresence::Owned
+            | legacy_mactray::ServicePresence::CompatibleUnquoted
+    ) && legacy.state == legacy_mactray::ServiceRuntimeState::Running
+        && legacy.start_disabled
+        && matches!(
+            new_service.installation,
+            InstallationState::Current | InstallationState::Outdated
+        )
 }
 
 pub(super) fn legacy_migration_available(status: &legacy_mactray::LegacyServiceStatus) -> bool {
@@ -36,8 +58,8 @@ pub(super) fn legacy_migration_available(status: &legacy_mactray::LegacyServiceS
 pub(crate) fn legacy_status(
     registry_conflict: bool,
     system_service_active: bool,
-    expected_profile_digest: Option<&str>,
     blocks_activation: bool,
+    new_service: &SystemServiceStatus,
 ) -> Option<LegacyMacTrayStatus> {
     let status = legacy_mactray::status(registry_conflict);
     if status.presence == legacy_mactray::ServicePresence::Absent {
@@ -49,9 +71,9 @@ pub(crate) fn legacy_status(
             | legacy_mactray::ServicePresence::CompatibleUnquoted
     );
     let backup_available = legacy_migration::backup_is_valid();
-    let migration_verified =
-        system_service_active && expected_profile_digest.is_some_and(migration_removal_verified);
     let migration_available = blocks_activation && legacy_migration_available(&status);
+    let restart_pending =
+        legacy_waits_for_restart(&status, new_service) && !new_service.configuration_drift;
     Some(LegacyMacTrayStatus {
         presence: status.presence,
         state: status.state,
@@ -61,27 +83,16 @@ pub(crate) fn legacy_status(
         registry_conflict: status.registry_conflict,
         // Removal also requires the legacy service currently Stopped: the backend
         // deletes only a stopped service, so a resumed/auto-restarted legacy must
-        // not offer an enabled "Remove" the command would reject.
+        // not offer an enabled "Remove" the command would reject. The command
+        // proves an x86 and an x64 injection itself before it deletes anything.
         can_remove: owned
             && matches!(status.state, legacy_mactray::ServiceRuntimeState::Stopped)
             && backup_available
-            && migration_verified,
+            && system_service_active,
         can_stop: status.can_stop,
         migration_available,
         migration_backup_available: backup_available,
         blocks_activation,
+        restart_pending,
     })
-}
-
-fn migration_removal_verified(expected: &str) -> bool {
-    #[cfg(windows)]
-    {
-        super::windows::system_removal_verification(expected)
-            .is_ok_and(MigrationVerification::permits_removal)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = expected;
-        false
-    }
 }

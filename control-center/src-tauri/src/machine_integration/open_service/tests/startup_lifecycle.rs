@@ -91,16 +91,21 @@ fn failed_installation_preflight_does_not_run_startup_restoration() {
 
 #[test]
 fn failed_legacy_migration_restores_both_startup_jurisdictions() {
-    let mut backend = restorer();
-    assert!(
-        finish_action_with_startup_receipts(
-            &mut backend,
-            SystemServiceAction::MigrateFromLegacy,
-            Err(ActionFailure::internal("migration failed")),
-        )
-        .is_err()
-    );
-    assert_eq!(backend.events, [Event::RestoreMachine, Event::RestoreUser]);
+    for action in [
+        SystemServiceAction::MigrateFromLegacy,
+        SystemServiceAction::MigrateFromLegacyOnRestart,
+    ] {
+        let mut backend = restorer();
+        assert!(
+            finish_action_with_startup_receipts(
+                &mut backend,
+                action,
+                Err(ActionFailure::internal("migration failed")),
+            )
+            .is_err()
+        );
+        assert_eq!(backend.events, [Event::RestoreMachine, Event::RestoreUser]);
+    }
 }
 
 #[test]

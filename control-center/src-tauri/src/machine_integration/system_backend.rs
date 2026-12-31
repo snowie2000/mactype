@@ -44,6 +44,7 @@ impl From<MachineAction> for open_service::SystemServiceAction {
             MachineAction::PublishProfile => Self::PublishProfile,
             MachineAction::DesignateProfile => Self::DesignateProfile,
             MachineAction::MigrateFromLegacy => Self::MigrateFromLegacy,
+            MachineAction::MigrateFromLegacyOnRestart => Self::MigrateFromLegacyOnRestart,
             MachineAction::Rollback => Self::Rollback,
             MachineAction::RemoveLegacy => Self::RemoveLegacy,
         }

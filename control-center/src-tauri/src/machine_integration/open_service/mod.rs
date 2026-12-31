@@ -30,6 +30,8 @@ use identity::{
 };
 #[cfg(test)]
 use legacy_status::legacy_migration_available;
+#[cfg(any(windows, test))]
+use legacy_status::legacy_waits_for_restart;
 pub(crate) use legacy_status::{LegacyMacTrayStatus, legacy_status};
 pub(crate) use request::SystemServiceAction;
 use request::{
@@ -292,8 +294,8 @@ fn absent_status() -> SystemServiceStatus {
 }
 
 use migration::{
-    MigrationBackend, MigrationVerification, migrate_from_legacy, migration_activation_actions,
-    remove_legacy_after_verification,
+    MigrationBackend, MigrationVerification, migrate_from_legacy, migrate_from_legacy_at_restart,
+    migration_activation_actions, migration_registration_actions, remove_legacy_after_verification,
 };
 #[cfg(windows)]
 mod broker;

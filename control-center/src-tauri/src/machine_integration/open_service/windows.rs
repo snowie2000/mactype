@@ -50,7 +50,9 @@ mod runtime_pin;
 mod smoke;
 mod snapshot;
 
-pub(super) use backend::SystemMigrationBackend;
+pub(super) use backend::{
+    SystemMigrationBackend, remove_open_service, resume_legacy_without_successor,
+};
 use mutation::*;
 use runtime_pin::*;
 use snapshot::*;

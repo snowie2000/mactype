@@ -27,13 +27,13 @@ use super::{
         ActionBlocker, ActionFailure, AppInitConflictContext, LegacyServiceBlockContext,
         LegacyTrayBlockContext,
     },
-    migrate_from_legacy,
+    migrate_from_legacy, migrate_from_legacy_at_restart,
     profile_transfer::{
         BrokerResultPipeWriter, KillOnCloseJob, PROFILE_PIPE_TIMEOUT,
         receive_profile_from_pipe_bounded,
     },
     remove_legacy_after_verification,
-    windows::SystemMigrationBackend,
+    windows::{SystemMigrationBackend, remove_open_service, resume_legacy_without_successor},
 };
 
 pub(super) fn run_privileged(
@@ -70,16 +70,26 @@ pub(super) fn run_privileged(
                     })
                 }
                 SystemServiceAction::RestoreLegacyTrayAutostart => {
-                    crate::machine_integration::legacy_migration::restore_startup_scope(
+                    let service = resume_legacy_without_successor();
+                    let tray = crate::machine_integration::legacy_migration::restore_startup_scope(
                         crate::machine_integration::legacy_migration::StartupReceiptScope::LocalMachine,
                     )
                     .map_err(|error| {
                         ActionFailure::internal_at("restore-legacy-tray-autostart", error)
-                    })
+                    });
+                    match (service, tray) {
+                        (Err(service), Err(tray)) => {
+                            Err(service.append_detail(format!("; {tray}")))
+                        }
+                        (service, tray) => service.and(tray),
+                    }
                 }
                 SystemServiceAction::Install | SystemServiceAction::Start => {
                     refuse_conflicting_environment_for_activation()?;
                     run_setup_typed(action, None)
+                }
+                SystemServiceAction::Remove => {
+                    remove_open_service(|| run_setup_typed(action, None))
                 }
                 _ => run_setup_typed(action, None),
             }
@@ -146,6 +156,9 @@ fn run_profile_action(action: SystemServiceAction, profile: &[u8]) -> Result<(),
         SystemServiceAction::DesignateProfile => designate_and_hold(profile),
         SystemServiceAction::MigrateFromLegacy => {
             migrate_from_legacy(&mut SystemMigrationBackend::default(), profile)
+        }
+        SystemServiceAction::MigrateFromLegacyOnRestart => {
+            migrate_from_legacy_at_restart(&mut SystemMigrationBackend::default(), profile)
         }
         SystemServiceAction::RemoveLegacy => {
             remove_legacy_after_verification(&mut SystemMigrationBackend::default(), profile)

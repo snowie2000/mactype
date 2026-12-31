@@ -11,18 +11,23 @@ pub(crate) use startup_receipt::{
     restore_startup_scope,
 };
 pub(super) use transaction::prepare_backup;
-pub(crate) use transaction::{remove_after_verified, rollback, stop_legacy};
+pub(crate) use transaction::{
+    cancel_retirement_at_restart, remove_after_verified, retire_legacy_at_restart,
+    retire_restored_legacy_at_restart, retirement_is_prepared, rollback, stop_legacy,
+};
 
 #[cfg(test)]
 use super::legacy_mactray::{
-    LegacyServiceStatus, ServiceConfiguration, ServicePresence, ServiceRuntimeState,
+    LegacyScmSnapshot, LegacyServiceStatus, ServiceConfiguration, ServicePresence,
+    ServiceRuntimeState,
 };
 #[cfg(test)]
 use model::{
     BackupFileReceipt, BackupRole, CONFIGURATION_BACKUP, CURRENT_FILE, MAX_RECEIPT_BYTES,
-    MAX_REGISTRY_EXPORT_BYTES, ProfileBackupReceipt, RECEIPT_FILE, RegistryExportReceipt,
-    SERVICE_REGISTRY_EXPORT, contained_profile_path, hex_sha256, require_owned_legacy_service,
-    require_removal_verification, validate_backup_bytes, validate_registry_export_bytes,
+    MAX_REGISTRY_EXPORT_BYTES, MigrationStage, ProfileBackupReceipt, RECEIPT_FILE,
+    RegistryExportReceipt, SERVICE_REGISTRY_EXPORT, contained_profile_path, hex_sha256,
+    removal_starts_from, require_owned_legacy_service, require_removal_verification,
+    restorable_snapshot, validate_backup_bytes, validate_registry_export_bytes,
     validate_service_configuration,
 };
 #[cfg(test)]

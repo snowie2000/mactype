@@ -14,6 +14,7 @@ pub(crate) enum MachineAction {
     PublishProfile,
     DesignateProfile,
     MigrateFromLegacy,
+    MigrateFromLegacyOnRestart,
     Rollback,
     RemoveLegacy,
 }
@@ -29,6 +30,7 @@ pub(crate) enum PublicMachineAction {
     Stop,
     PublishProfile,
     MigrateFromLegacy,
+    MigrateFromLegacyOnRestart,
     RemoveLegacy,
 }
 
@@ -43,6 +45,7 @@ impl From<PublicMachineAction> for MachineAction {
             PublicMachineAction::Stop => Self::Stop,
             PublicMachineAction::PublishProfile => Self::PublishProfile,
             PublicMachineAction::MigrateFromLegacy => Self::MigrateFromLegacy,
+            PublicMachineAction::MigrateFromLegacyOnRestart => Self::MigrateFromLegacyOnRestart,
             PublicMachineAction::RemoveLegacy => Self::RemoveLegacy,
         }
     }

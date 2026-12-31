@@ -105,6 +105,7 @@ fn legacy_capability(input: &CapabilityInput) -> bool {
         binary_path: None,
         win32_error: None,
         trusted_binary_available: false,
+        start_disabled: false,
         registry_conflict: input.registry_mode_detected,
         can_remove: false,
         can_stop: false,

@@ -14,6 +14,7 @@ pub(crate) enum SystemServiceAction {
     PublishProfile,
     DesignateProfile,
     MigrateFromLegacy,
+    MigrateFromLegacyOnRestart,
     Rollback,
     RemoveLegacy,
     DisableLegacyTrayAutostart,
@@ -33,6 +34,7 @@ impl SystemServiceAction {
             Self::MigrateFromLegacy => Some(BrokerCommand::MigrateFromLegacy),
             Self::Rollback => Some(BrokerCommand::Rollback),
             Self::DesignateProfile
+            | Self::MigrateFromLegacyOnRestart
             | Self::RemoveLegacy
             | Self::DisableLegacyTrayAutostart
             | Self::RestoreLegacyTrayAutostart => None,
@@ -50,6 +52,7 @@ impl SystemServiceAction {
         self.broker_command().map_or_else(
             || match self {
                 Self::DesignateProfile => "designate-profile",
+                Self::MigrateFromLegacyOnRestart => "migrate-from-legacy-on-restart",
                 Self::RemoveLegacy => "remove-legacy",
                 Self::DisableLegacyTrayAutostart => "disable-legacy-tray-autostart",
                 Self::RestoreLegacyTrayAutostart => "restore-legacy-tray-autostart",
@@ -76,6 +79,7 @@ impl SystemServiceAction {
         }
         Some(match value {
             "designate-profile" => Self::DesignateProfile,
+            "migrate-from-legacy-on-restart" => Self::MigrateFromLegacyOnRestart,
             "remove-legacy" => Self::RemoveLegacy,
             "disable-legacy-tray-autostart" => Self::DisableLegacyTrayAutostart,
             "restore-legacy-tray-autostart" => Self::RestoreLegacyTrayAutostart,
@@ -89,6 +93,7 @@ impl SystemServiceAction {
             Self::PublishProfile
                 | Self::DesignateProfile
                 | Self::MigrateFromLegacy
+                | Self::MigrateFromLegacyOnRestart
                 | Self::RemoveLegacy
         )
     }
@@ -243,16 +248,20 @@ mod tests {
     use super::SystemServiceAction;
 
     #[test]
-    fn designate_profile_is_a_profile_carrying_broker_action_without_a_setup_verb() {
-        let action = SystemServiceAction::DesignateProfile;
-        assert_eq!(action.broker_verb(), "designate-profile");
-        assert_eq!(
-            SystemServiceAction::from_broker_verb("designate-profile"),
-            Some(action)
-        );
-        assert!(action.needs_profile_input());
-        assert_eq!(action.setup_verb(), None);
-        assert_eq!(action.broker_command(), None);
+    fn local_profile_actions_carry_a_profile_without_a_setup_verb() {
+        for (action, verb) in [
+            (SystemServiceAction::DesignateProfile, "designate-profile"),
+            (
+                SystemServiceAction::MigrateFromLegacyOnRestart,
+                "migrate-from-legacy-on-restart",
+            ),
+        ] {
+            assert_eq!(action.broker_verb(), verb);
+            assert_eq!(SystemServiceAction::from_broker_verb(verb), Some(action));
+            assert!(action.needs_profile_input());
+            assert_eq!(action.setup_verb(), None);
+            assert_eq!(action.broker_command(), None);
+        }
     }
 
     #[test]

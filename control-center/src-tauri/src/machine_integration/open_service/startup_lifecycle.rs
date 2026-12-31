@@ -15,7 +15,9 @@ pub(super) fn finish_action_with_startup_receipts(
         .is_err_and(|failure| failure.diagnostics().is_none())
         && matches!(
             action,
-            SystemServiceAction::Install | SystemServiceAction::MigrateFromLegacy
+            SystemServiceAction::Install
+                | SystemServiceAction::MigrateFromLegacy
+                | SystemServiceAction::MigrateFromLegacyOnRestart
         );
     if !must_restore {
         return action_result;

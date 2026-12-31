@@ -92,6 +92,7 @@ pub(super) fn with_capabilities(
         win32_error,
         trusted_binary_available,
         registry_conflict,
+        start_disabled: false,
         can_remove: owned && state == ServiceRuntimeState::Stopped && !registry_conflict,
         can_stop: owned
             && state == ServiceRuntimeState::Running
@@ -110,14 +111,17 @@ pub(super) fn status_from_configuration(
     let presence = expected_binary
         .map(|path| classify_configuration(configuration, path))
         .unwrap_or(ServicePresence::Foreign);
-    with_capabilities(
-        presence,
-        state,
-        Some(configuration.binary_path.clone()),
-        None,
-        trusted_binary_available,
-        registry_conflict,
-    )
+    LegacyServiceStatus {
+        start_disabled: configuration.start_type == MACTYPE_SERVICE_START_DISABLED,
+        ..with_capabilities(
+            presence,
+            state,
+            Some(configuration.binary_path.clone()),
+            None,
+            trusted_binary_available,
+            registry_conflict,
+        )
+    }
 }
 
 pub(super) fn is_trusted_mactray_layout(program_files: &Path, candidate: &Path) -> bool {

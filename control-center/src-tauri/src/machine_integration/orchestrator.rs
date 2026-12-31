@@ -33,6 +33,7 @@ pub(super) fn execute_machine_action_with(
         | MachineAction::PublishProfile
         | MachineAction::DesignateProfile
         | MachineAction::MigrateFromLegacy
+        | MachineAction::MigrateFromLegacyOnRestart
         | MachineAction::RemoveLegacy => profile.is_some(),
         _ => profile.is_none(),
     } && !profile.is_some_and(|bytes| {
@@ -146,6 +147,7 @@ pub(super) fn native_action_authorized(
         MachineAction::PublishProfile
         | MachineAction::DesignateProfile
         | MachineAction::MigrateFromLegacy
+        | MachineAction::MigrateFromLegacyOnRestart
         | MachineAction::Rollback
         | MachineAction::RemoveLegacy => None,
     }

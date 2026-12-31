@@ -23,7 +23,9 @@ fn prepare_backup_for_status(
     ) {
         return Err("legacy SCM service must be stably running or stopped".to_owned());
     }
-    let service = legacy_mactray::migration_snapshot(status.registry_conflict)?;
+    let service = restorable_snapshot(legacy_mactray::migration_snapshot(
+        status.registry_conflict,
+    )?);
     let installation_root = legacy_mactray::trusted_installation_root()
         .ok_or_else(|| "trusted Program Files MacType installation was not found".to_owned())?;
     let configuration = installation_root.join("MacType.ini");
@@ -137,21 +139,71 @@ pub(crate) fn stop_legacy() -> Result<MigrationReceipt, String> {
     Ok(receipt)
 }
 
+pub(crate) fn retire_legacy_at_restart() -> Result<(), String> {
+    let (_, receipt) = current_receipt()?;
+    if receipt.current_stage() != Some(MigrationStage::BackupPrepared) {
+        return Err("legacy service can only be retired after a valid backup".to_owned());
+    }
+    if snapshot_matches(&receipt)?.state != ServiceRuntimeState::Running {
+        return Err("only a running legacy service can be retired at a restart".to_owned());
+    }
+    legacy_mactray::disable_automatic_start()
+}
+
+/// The start type decides what runs after the restart, so it is restored even
+/// when the receipt cannot be read or advanced. A receipt left at
+/// `BackupPrepared` authorises nothing for a service that starts automatically.
+pub(crate) fn cancel_retirement_at_restart() -> Result<(), String> {
+    legacy_mactray::resume_automatic_start()?;
+    if let Ok((generation_root, mut receipt)) = current_receipt() {
+        let _ = append_stage(
+            &generation_root,
+            &mut receipt,
+            MigrationStage::BackupPrepared,
+            MigrationStage::RollbackCompleted,
+        );
+    }
+    Ok(())
+}
+
+/// Makes a legacy service that a rollback has just restarted wait for the
+/// restart again. Its start is disabled before the new backup is attempted,
+/// because the restored new service already starts automatically.
+pub(crate) fn retire_restored_legacy_at_restart() -> Result<(), String> {
+    legacy_mactray::disable_automatic_start()?;
+    prepare_backup()
+        .map(|_| ())
+        .map_err(|failure| failure.to_string())
+}
+
+/// Whether this program, not the user, disabled the legacy start.
+pub(crate) fn retirement_is_prepared() -> Result<bool, String> {
+    Ok(current_receipt()?.1.current_stage() == Some(MigrationStage::BackupPrepared))
+}
+
 pub(crate) fn remove_after_verified(
     verification: RemovalVerification,
 ) -> Result<MigrationReceipt, String> {
     let validated_backup = current_receipt();
     require_removal_verification(verification, validated_backup.is_ok())?;
-    let (generation_root, mut receipt) = validated_backup?;
+    let (mut generation_root, mut receipt) = validated_backup?;
     if receipt.current_stage() == Some(MigrationStage::LegacyRemoved) {
         return Ok(receipt);
     }
-    if receipt.current_stage() != Some(MigrationStage::LegacyStopped) {
-        return Err("legacy service must be stopped before verified removal".to_owned());
+    if receipt.current_stage() == Some(MigrationStage::RollbackCompleted) {
+        // A rollback went back to waiting for the restart but could not take
+        // the backup that belongs to it.
+        prepare_backup().map_err(|failure| failure.to_string())?;
+        (generation_root, receipt) = current_receipt()?;
     }
     let snapshot = snapshot_matches(&receipt)?;
-    if snapshot.state != ServiceRuntimeState::Stopped {
-        return Err("legacy service resumed after migration stop".to_owned());
+    if removal_starts_from(receipt.current_stage(), &snapshot)? == MigrationStage::BackupPrepared {
+        append_stage(
+            &generation_root,
+            &mut receipt,
+            MigrationStage::BackupPrepared,
+            MigrationStage::LegacyStopped,
+        )?;
     }
     if let Err(error) = legacy_mactray::remove_for_migration() {
         // Do not roll back on a removal failure: rollback restarts the legacy

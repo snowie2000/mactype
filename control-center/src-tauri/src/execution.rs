@@ -550,6 +550,7 @@ pub(crate) fn manage_system_service(
         }
         crate::machine_integration::MachineAction::PublishProfile
         | crate::machine_integration::MachineAction::MigrateFromLegacy
+        | crate::machine_integration::MachineAction::MigrateFromLegacyOnRestart
         | crate::machine_integration::MachineAction::RemoveLegacy => {
             ensure_active_runtime()?;
             Some(active_system_profile_payload()?)

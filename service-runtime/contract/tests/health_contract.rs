@@ -188,6 +188,15 @@ fn reports_from_before_recent_targets_still_decode() {
     let report: HealthReport = serde_json::from_str(&encoded).unwrap();
     assert!(report.validate().is_ok());
     assert!(report.injection.x64.recent_targets.is_empty());
+    assert!(report.injection.injected(
+        InjectionArchitecture::X64,
+        InjectedTarget {
+            pid: 42,
+            creation_time: 100
+        },
+        GENERATION,
+        PROFILE
+    ));
 }
 
 #[test]

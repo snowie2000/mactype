@@ -26,6 +26,14 @@ pub(super) fn migration_stop() -> Result<(), String> {
     control::migration_stop()
 }
 
+pub(super) fn migration_disable_automatic_start() -> Result<(), String> {
+    control::migration_disable_automatic_start()
+}
+
+pub(super) fn migration_resume_automatic_start() -> Result<(), String> {
+    control::migration_resume_automatic_start()
+}
+
 pub(super) fn migration_remove() -> Result<(), String> {
     control::migration_remove()
 }

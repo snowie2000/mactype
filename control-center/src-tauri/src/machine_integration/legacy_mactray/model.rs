@@ -189,6 +189,7 @@ pub struct LegacyServiceStatus {
     pub win32_error: Option<u32>,
     pub trusted_binary_available: bool,
     pub registry_conflict: bool,
+    pub start_disabled: bool,
     pub can_remove: bool,
     pub can_stop: bool,
 }
