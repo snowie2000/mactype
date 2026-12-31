@@ -1,10 +1,16 @@
 import { AlertTriangle, Check, ChevronDown, FileClock, FileCode2, FolderOpen, ListChecks, LogOut, Play, Power, PowerOff, RefreshCw, ServerCog, ShieldAlert, Trash2, Upload, UserPlus, Wrench } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import type { ExecutionStatus, ManualLaunchCandidate, SystemServiceAction } from "../app/model";
 import { projectExecutionView } from "../app/executionViewModel";
 import { operationErrorMessage } from "../app/operationError";
 import { runtime } from "../app/runtimeAdapter";
 import { useI18n } from "../i18n/i18n";
+
+type LegacyMigrationAction = Extract<SystemServiceAction, "migrate-from-legacy" | "migrate-from-legacy-on-restart">;
+
+function isLegacyMigration(action: string | null): action is LegacyMigrationAction {
+  return action === "migrate-from-legacy" || action === "migrate-from-legacy-on-restart";
+}
 
 export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean; onReady?: () => void }) {
   const { t } = useI18n();
@@ -18,7 +24,9 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
   const [serviceBusy, setServiceBusy] = useState<string | null>(null);
   const [legacyTrayBusy, setLegacyTrayBusy] = useState<"exit" | "disable-autostart" | null>(null);
   const [migrationConfirmationOpen, setMigrationConfirmationOpen] = useState(false);
-  const migrationTriggerRef = useRef<HTMLButtonElement>(null);
+  const migrationSummaryTriggerRef = useRef<HTMLButtonElement>(null);
+  const migrationDetailTriggerRef = useRef<HTMLButtonElement>(null);
+  const migrationOpenerRef = useRef(migrationSummaryTriggerRef);
   const migrationCancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -142,18 +150,20 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
               : t("execution.systemActivated"))
             : action === "migrate-from-legacy"
               ? t("execution.migrationComplete")
-              : action === "remove-legacy"
-                ? t("execution.legacyRemoved")
-                : action === "start" && defaultApplied
-                  ? t("execution.serviceStartedWithDefaultProfile", { name: appliedName })
-                  : t("execution.serviceActionDone"),
+              : action === "migrate-from-legacy-on-restart"
+                ? t("execution.migrationScheduled")
+                : action === "remove-legacy"
+                  ? t("execution.legacyRemoved")
+                  : action === "start" && defaultApplied
+                    ? t("execution.serviceStartedWithDefaultProfile", { name: appliedName })
+                    : t("execution.serviceActionDone"),
       );
       setError(null);
     } catch (caught: unknown) {
       setError(operationErrorMessage(
         caught,
         t,
-        action === "migrate-from-legacy" ? "execution.migrationFailed" : "execution.operationFailed",
+        isLegacyMigration(action) ? "execution.migrationFailed" : "execution.operationFailed",
       ));
       setMessage(null);
     } finally {
@@ -223,8 +233,13 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
     }
   };
 
+  const openMigrationConfirmation = (opener: RefObject<HTMLButtonElement | null>) => {
+    migrationOpenerRef.current = opener;
+    setMigrationConfirmationOpen(true);
+  };
+
   const restoreMigrationTriggerFocus = () => {
-    window.requestAnimationFrame(() => migrationTriggerRef.current?.focus());
+    window.requestAnimationFrame(() => migrationOpenerRef.current.current?.focus());
   };
 
   const closeMigrationConfirmation = () => {
@@ -232,9 +247,9 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
     restoreMigrationTriggerFocus();
   };
 
-  const confirmMigration = async () => {
+  const confirmMigration = async (action: LegacyMigrationAction) => {
     setMigrationConfirmationOpen(false);
-    await manageService("migrate-from-legacy");
+    await manageService(action);
     restoreMigrationTriggerFocus();
   };
 
@@ -267,6 +282,7 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
   const executionView = projectExecutionView(status, serviceBusy);
   const systemInjectionAction = executionView.systemInjectionAction;
   const legacyService = executionView.status?.legacyMacTray;
+  const legacyMigrationMode = executionView.legacyMigrationMode;
   const legacyTrayResolution = executionView.legacyTrayResolution;
   const serviceSummary = executionView.serviceSummary;
   const serviceStatusLine = executionView.serviceStatusLine;
@@ -278,8 +294,8 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
   const activeProfileName = executionView.activeProfileDisplay.name ?? t(executionView.activeProfileDisplay.fallbackKey);
 
   const runSummaryAction = (command: SystemServiceAction) => {
-    if (command === "migrate-from-legacy") {
-      setMigrationConfirmationOpen(true);
+    if (isLegacyMigration(command)) {
+      openMigrationConfirmation(migrationSummaryTriggerRef);
       return;
     }
     void manageService(command);
@@ -359,7 +375,7 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
                   disabled={!action.enabled}
                   key={action.command}
                   onClick={() => runSummaryAction(action.command)}
-                  ref={action.command === "migrate-from-legacy" ? migrationTriggerRef : undefined}
+                  ref={isLegacyMigration(action.command) ? migrationSummaryTriggerRef : undefined}
                   type="button"
                 >
                   {serviceBusy === action.command ? t("execution.serviceWorking") : t(action.labelKey)}
@@ -447,7 +463,7 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
               {legacyService.presence === "inaccessible" && <p className="warning-text">{t("execution.legacyServiceUncertainDescription")}</p>}
             </div>
             <div className="service-actions">
-              <button className="button secondary" disabled={!executionView.canMigrateLegacy} onClick={() => setMigrationConfirmationOpen(true)} type="button">{serviceBusy === "migrate-from-legacy" ? t("execution.serviceWorking") : t("execution.migrateLegacy")}</button>
+              <button className="button secondary" disabled={!executionView.canMigrateLegacy} onClick={() => openMigrationConfirmation(migrationDetailTriggerRef)} ref={migrationDetailTriggerRef} type="button">{isLegacyMigration(serviceBusy) ? t("execution.serviceWorking") : t(legacyMigrationMode === "restart-pending" ? "execution.migrationSwitchNow" : "execution.migrateLegacy")}</button>
               <button className="button secondary danger" disabled={!executionView.canRemoveLegacy} onClick={() => void manageService("remove-legacy")} type="button">{serviceBusy === "remove-legacy" ? t("execution.serviceWorking") : t("execution.removeLegacy")}</button>
             </div>
           </div>
@@ -553,12 +569,26 @@ export function ExecutionPage({ ciSmoke = false, onReady }: { ciSmoke?: boolean;
             <ol>
               <li>{t("execution.migrationConfirmStrictCheck")}</li>
               <li>{t("execution.migrationConfirmBackup")}</li>
-              <li>{t("execution.migrationConfirmSwitch")}</li>
+              <li>{t(legacyMigrationMode === "restart-or-immediate" ? "execution.migrationConfirmSwitchOnRestart" : "execution.migrationConfirmSwitch")}</li>
               <li>{t("execution.migrationConfirmRollback")}</li>
             </ol>
+            {legacyMigrationMode !== "immediate" && (
+              <p className="migration-confirmation-note" id="migration-switch-now-consequence">{t("execution.migrationSwitchNowConsequence")}</p>
+            )}
             <div className="migration-confirmation-actions">
               <button className="button secondary" onClick={closeMigrationConfirmation} ref={migrationCancelRef} type="button">{t("execution.migrationCancel")}</button>
-              <button className="button primary" disabled={!executionView.canMigrateLegacy} onClick={() => void confirmMigration()} type="button">{t("execution.migrationContinue")}</button>
+              <button
+                aria-describedby={legacyMigrationMode === "immediate" ? undefined : "migration-switch-now-consequence"}
+                className={legacyMigrationMode === "restart-or-immediate" ? "button secondary" : "button primary"}
+                disabled={!executionView.canMigrateLegacy}
+                onClick={() => void confirmMigration("migrate-from-legacy")}
+                type="button"
+              >
+                {t(legacyMigrationMode === "immediate" ? "execution.migrationContinue" : "execution.migrationSwitchNow")}
+              </button>
+              {legacyMigrationMode === "restart-or-immediate" && (
+                <button className="button primary" disabled={!executionView.canMigrateLegacy} onClick={() => void confirmMigration("migrate-from-legacy-on-restart")} type="button">{t("execution.migrationSwitchOnRestart")}</button>
+              )}
             </div>
           </section>
         </div>

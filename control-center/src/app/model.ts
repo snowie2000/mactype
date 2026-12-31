@@ -179,9 +179,10 @@ export interface LegacyMacTrayStatus {
   migrationAvailable: boolean;
   migrationBackupAvailable: boolean;
   blocksActivation: boolean;
+  restartPending: boolean;
 }
 
-export type SystemServiceAction = "install" | "upgrade" | "repair" | "remove" | "start" | "stop" | "publish-profile" | "migrate-from-legacy" | "remove-legacy";
+export type SystemServiceAction = "install" | "upgrade" | "repair" | "remove" | "start" | "stop" | "publish-profile" | "migrate-from-legacy" | "migrate-from-legacy-on-restart" | "remove-legacy";
 
 export interface LegacyProfileCandidate {
   name: string;

@@ -306,7 +306,8 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
   const serviceCanStart = Boolean(
     execution?.systemService.installation === "current"
       && execution.systemService.runtime === "stopped"
-      && execution.systemService.canStart,
+      && execution.systemService.canStart
+      && !execution.legacyMacTray?.blocksActivation,
   );
   const offerStart = designationEffect === "next-start" && serviceCanStart;
 
