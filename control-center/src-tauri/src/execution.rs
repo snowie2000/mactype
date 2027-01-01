@@ -514,24 +514,6 @@ pub(crate) fn apply_system_injection_from_tray_menu() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn activate_system_injection() -> Result<ExecutionStatus, String> {
-    ensure_active_runtime()?;
-    let profile = active_system_profile_payload()?;
-    let before = status(installation_root().as_deref());
-    execute_machine_action(
-        crate::machine_integration::MachineAction::PublishProfile,
-        Some(&profile),
-    )?;
-    let current = status(installation_root().as_deref());
-    record_successful_activity(
-        crate::machine_integration::MachineAction::PublishProfile,
-        before.system_service.runtime == crate::service_contract::RuntimeState::Running,
-        &current,
-    );
-    Ok(current)
-}
-
-#[tauri::command]
 pub(crate) fn manage_system_service(
     action: crate::machine_integration::PublicMachineAction,
 ) -> Result<ExecutionStatus, String> {

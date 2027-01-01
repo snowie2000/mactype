@@ -13,13 +13,6 @@ export interface InstallationStatus {
   findings: ReadonlyArray<{ label: string; value: string; ok: boolean }>;
 }
 
-export interface DiagnosticEntry {
-  time: string;
-  area: string;
-  message: string;
-  severity: "info" | "warning" | "error";
-}
-
 export interface ExecutionStatus {
   trayAvailable: boolean;
   autoStart: boolean;
