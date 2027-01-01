@@ -7,6 +7,7 @@ import { ExecutionPage } from "../pages/ExecutionPage";
 import { FileSettingsPage } from "../pages/FileSettingsPage";
 import { fallbackStatus, type InstallationStatus, type ViewId } from "./model";
 import { runtime } from "./runtimeAdapter";
+import { ExecutionContext, useExecutionOwner } from "./useExecutionStatus";
 import { useI18n } from "../i18n/i18n";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { WindowTitleBar } from "../components/WindowTitleBar";
@@ -116,10 +117,11 @@ export function App({ initialTheme = loadThemePreference() }: AppProps) {
     return <OverviewPage onOpenService={() => dispatch({ type: "navigate", view: "execution" })} />;
   }, [state.ciSmoke, state.profileMode, state.status, state.view]);
 
+  const execution = useExecutionOwner();
   if (launchError) throw launchError;
 
   return (
-    <>
+    <ExecutionContext value={execution}>
       <WindowTitleBar />
       <div className="app-shell" data-testid="app-shell">
       <aside className="navigation" aria-label={t("app.mainMenu")}>
@@ -183,6 +185,6 @@ export function App({ initialTheme = loadThemePreference() }: AppProps) {
         {page}
       </main>
       </div>
-    </>
+    </ExecutionContext>
   );
 }

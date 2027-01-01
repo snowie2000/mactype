@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "build": "pnpm generate:settings && pnpm generate:native-preview && tsc -b && vite build",
     "lint": "eslint . --max-warnings 0",
+    "test:unit": "node --test \"tests/*.test.mjs\"",
     "tauri": "tauri"
   },
   "dependencies": {

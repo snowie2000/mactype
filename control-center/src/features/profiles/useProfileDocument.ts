@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AdvancedProfile, DesignationEffect, ExecutionStatus, IndividualSetting, LegacyProfileCandidate, ProfileEntry, ProfileSnapshot } from "../../app/model";
+import type { AdvancedProfile, DesignationEffect, IndividualSetting, LegacyProfileCandidate, ProfileEntry, ProfileSnapshot } from "../../app/model";
+import { projectExecutionView } from "../../app/executionViewModel";
+import { useExecutionStatus } from "../../app/useExecutionStatus";
 import { operationErrorMessage } from "../../app/operationError";
 import { openPreferredProfile, rememberProfile } from "../../app/profilePreference";
 import { runtime } from "../../app/runtimeAdapter";
@@ -60,7 +62,7 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
   const [profile, setProfile] = useState<ProfileSnapshot | null>(null);
   const [profiles, setProfiles] = useState<ReadonlyArray<ProfileEntry>>([]);
   const [appliedProfile, setAppliedProfile] = useState<string | null>(null);
-  const [execution, setExecution] = useState<ExecutionStatus | null>(null);
+  const { status: execution, setStatus: setExecution, load } = useExecutionStatus();
   const [designationEffect, setDesignationEffect] = useState<DesignationEffect | null>(null);
   /* Which unfinished consequence the last successful save left behind. The
      service resolves its profile generation once at startup and accepts no
@@ -110,7 +112,7 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
 
   useEffect(() => {
     let active = true;
-    void Promise.all([runtime().currentProfile(), runtime().listProfiles(), runtime().loadExecutionStatus(), discoverLegacyProfile ? discoverLegacyProfile() : runtime().discoverLegacyProfile()])
+    void Promise.all([runtime().currentProfile(), runtime().listProfiles(), load(), discoverLegacyProfile ? discoverLegacyProfile() : runtime().discoverLegacyProfile()])
       .then(async ([current, available, nextExecution, detected]) => {
         const managedDetected = detected ? managedProfileFor(detected, available) : null;
         const opened = await openPreferredProfile(current, available, nextExecution, managedDetected);
@@ -118,7 +120,6 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
         if (opened) applySnapshot(opened);
         setProfiles(available);
         setAppliedProfile(nextExecution.activeProfile);
-        setExecution(nextExecution);
       })
       .catch((caught: unknown) => {
         if (active) setError(errorMessage(caught));
@@ -129,7 +130,7 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
     return () => {
       active = false;
     };
-  }, [applySnapshot, discoverLegacyProfile]);
+  }, [applySnapshot, discoverLegacyProfile, load]);
 
   const previewSetting = (settingId: string, value: number) => {
     setValues((current) => ({ ...current, [settingId]: value }));
@@ -251,7 +252,7 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
     const designated = await runtime().designateOpenProfile();
     setAppliedProfile(designated.sourceProfile);
     setDesignationEffect(designated.effect);
-    setExecution(await runtime().loadExecutionStatus());
+    await load(true);
     const live = designated.effect === "live";
     const key = intent === "apply-to-service"
       ? (live ? "profiles.appliedLive" : "profiles.appliedNextStart")
@@ -303,13 +304,9 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
     if (saved && matchesAppliedProfile(written, appliedProfile)) setFollowUp("apply-to-service");
   };
 
-  const serviceCanStart = Boolean(
-    execution?.systemService.installation === "current"
-      && execution.systemService.runtime === "stopped"
-      && execution.systemService.canStart
-      && !execution.legacyMacTray?.blocksActivation,
-  );
-  const offerStart = designationEffect === "next-start" && serviceCanStart;
+  const busy = pendingEdits > 0 || command !== null;
+  const view = projectExecutionView(execution, pendingEdits > 0 ? "edit" : command);
+  const offerStart = designationEffect === "next-start" && view.canStart;
 
   // Designation never starts the service; only this separate user action may do so.
   const startServiceNow = async () => {
@@ -362,7 +359,6 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
     }
     return [...keys];
   }, [profile, values]);
-  const busy = pendingEdits > 0 || command !== null;
   const dirtyCount = dirtyKeys.length;
 
   /* Apply is the editor's single route to the service: it saves unsaved edits
@@ -373,9 +369,7 @@ export function useProfileDocument(t: I18nValue["t"], { page = "profiles", disco
   const isRunProfile = profile !== null && matchesAppliedProfile(profile, appliedProfile);
   const serviceBehind = followUp !== null
     || execution?.runProfilePublication !== "published"
-    || Boolean(execution.expectedProfileDigest
-      && execution.systemService.activeProfileDigest
-      && execution.systemService.activeProfileDigest !== execution.expectedProfileDigest);
+    || view.profileIndicator.kind === "mismatch";
   const applyPending = dirtyCount > 0 || !isRunProfile || serviceBehind;
   const applyBlockedByReadOnly = dirtyCount > 0 && profile?.canSave === false;
   const canApply = profile !== null && !busy && !recoveryRequired && !applyBlockedByReadOnly && applyPending;

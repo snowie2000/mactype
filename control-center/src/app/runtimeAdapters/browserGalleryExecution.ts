@@ -10,7 +10,7 @@ import type {
   SystemServiceAction,
   SystemServiceStatus,
 } from "../model";
-import { projectServiceCapabilities } from "./serviceCapabilityPolicy";
+import { projectServiceCapabilities } from "./serviceCapabilityPolicy.ts";
 export const expectedGalleryDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 type GalleryQuery = Pick<URLSearchParams, "get" | "has">;

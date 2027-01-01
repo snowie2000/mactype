@@ -1,4 +1,4 @@
-import { settingsSchema } from "../../generated/settings";
+import { settingsSchema } from "../../generated/settings.ts";
 import type {
   AdvancedProfile,
   IndividualSetting,

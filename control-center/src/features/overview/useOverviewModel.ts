@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { projectExecutionView, type ExecutionViewModel } from "../../app/executionViewModel";
-import type { EventRecord, ExecutionStatus } from "../../app/model";
+import { useExecutionStatus } from "../../app/useExecutionStatus";
+import type { EventRecord } from "../../app/model";
 import { runtime } from "../../app/runtimeAdapter";
 import { useI18n } from "../../i18n/i18n";
 import { eventTitle } from "../events/eventText";
@@ -19,16 +20,14 @@ export function clockText(timestamp: number, locale: string): string {
    and projects both into the service summary on the overview page. */
 export function useOverviewModel() {
   const { locale, t } = useI18n();
-  const [execution, setExecution] = useState<ExecutionStatus | null>(null);
+  const { status: execution, load } = useExecutionStatus();
   const [activities, setActivities] = useState<ReadonlyArray<EventRecord>>([]);
   const [expanded, setExpanded] = useState(false);
   const [folderMessage, setFolderMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    void runtime().loadExecutionStatus().then((nextExecution) => {
-      if (active) setExecution(nextExecution);
-    }).catch(() => undefined);
+    void load().catch(() => undefined);
     const refresh = () => {
       void runtime().loadRecentActivity().then((nextActivities) => {
         if (active) setActivities(nextActivities.slice(-5));
@@ -37,7 +36,7 @@ export function useOverviewModel() {
     refresh();
     const unsubscribe = runtime().subscribeEventLog(refresh);
     return () => { active = false; unsubscribe(); };
-  }, []);
+  }, [load]);
 
   const view = useMemo(() => projectExecutionView(execution, null), [execution]);
   const state = view.overviewState;
