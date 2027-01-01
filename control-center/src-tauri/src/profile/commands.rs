@@ -7,8 +7,8 @@ use super::{
         discover_legacy_profile_at, find_default_profile, import_profile_to, user_profile_root,
     },
 };
-use crate::{bounded_io::read_bounded_file, execution, installation_root};
-use std::{env, fs, path::Path, path::PathBuf};
+use crate::{execution, installation_root};
+use std::{fs, path::Path, path::PathBuf};
 
 pub(super) fn list_profiles() -> Result<Vec<ProfileEntry>, String> {
     let root =
@@ -292,8 +292,11 @@ fn reveal_file(_path: &Path) -> Result<(), String> {
     Err("revealing a profile file is supported only on Windows".to_owned())
 }
 
+#[cfg(feature = "ci-smoke")]
 pub(super) fn ci_verify_profile_workflow(state: &ProfileState) -> Result<(), String> {
-    if env::var_os("MACTYPE_CI_SMOKE_FILE").is_none() {
+    use crate::bounded_io::read_bounded_file;
+
+    if crate::app::ci_smoke_marker().is_none() {
         return Err(
             "profile workflow verification is available only during CI smoke tests".to_owned(),
         );

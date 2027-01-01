@@ -10,6 +10,9 @@ rust-version = "1.99"
 name = "mactype_control_center_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+ci-smoke = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

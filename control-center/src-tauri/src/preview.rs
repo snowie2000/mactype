@@ -93,6 +93,7 @@ pub(crate) fn preview_diagnostics(state: State<'_, PreviewState>) -> Result<Vec<
     commands::preview_diagnostics(state.inner())
 }
 
+#[cfg(feature = "ci-smoke")]
 #[tauri::command]
 pub(crate) fn ci_force_preview_crash(state: State<'_, PreviewState>) -> Result<(), String> {
     commands::ci_force_preview_crash(state.inner())

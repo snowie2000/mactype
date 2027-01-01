@@ -356,6 +356,7 @@ pub(crate) fn reveal_profile_file(state: State<'_, ProfileState>) -> Result<Stri
     commands::reveal_profile_file(state.inner())
 }
 
+#[cfg(feature = "ci-smoke")]
 #[tauri::command]
 pub(crate) fn ci_verify_profile_workflow(state: State<'_, ProfileState>) -> Result<(), String> {
     commands::ci_verify_profile_workflow(state.inner())

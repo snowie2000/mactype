@@ -457,6 +457,7 @@ impl PreviewManager {
         self.probe_core_version(install_root)
     }
 
+    #[cfg(feature = "ci-smoke")]
     pub(super) fn force_terminate_for_ci(&mut self) -> Result<(), String> {
         let helper = self
             .mactype

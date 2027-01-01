@@ -1,11 +1,8 @@
 use crate::{bounded_io::read_bounded_file, installation_root, profile::ProfileState};
 use serde::Serialize;
-use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    thread,
-    time::Duration,
-};
+use std::path::{Path, PathBuf};
+#[cfg(any(test, feature = "ci-smoke"))]
+use std::{env, fs};
 use tauri::State;
 
 mod autostart;
@@ -382,7 +379,8 @@ pub(crate) fn designate_open_profile(
         installation_root().ok_or_else(|| "MacType installation was not found".to_owned())?;
     let (profile_path, profile_bytes) = state.active_payload()?;
     let mut applied = apply_profile(&root, &profile_path, &profile_bytes)?;
-    if env::var_os("MACTYPE_CI_SMOKE_FILE").is_some() {
+    #[cfg(feature = "ci-smoke")]
+    if crate::app::ci_smoke_marker().is_some() {
         let _ = crate::diagnostics::record_activity(
             ActivityKind::ProfileDesignated,
             Some(&applied.source_profile),
@@ -491,7 +489,7 @@ pub(crate) fn observe_machine_on_tray_login()
     let observation = observe_profile(root.as_deref());
     Ok(crate::machine_integration::tray_login(
         system_injection_paused(),
-        env::var_os("MACTYPE_CI_SMOKE_FILE").is_some(),
+        crate::app::ci_smoke_marker().is_some(),
         observation.expected_profile.as_deref(),
     ))
 }
@@ -585,9 +583,12 @@ pub(crate) fn launch_registered_targets() -> Result<Vec<u32>, String> {
     launch_registered_targets_impl()
 }
 
+#[cfg(feature = "ci-smoke")]
 #[tauri::command]
 pub(crate) fn ci_verify_injection_workflow() -> Result<(), String> {
-    let smoke_marker = env::var_os("MACTYPE_CI_SMOKE_FILE").ok_or_else(|| {
+    use std::{thread, time::Duration};
+
+    let smoke_marker = crate::app::ci_smoke_marker().ok_or_else(|| {
         "injection verification is available only during CI smoke tests".to_owned()
     })?;
     let target = env::var_os("MACTYPE_CI_MANUAL_TARGET")

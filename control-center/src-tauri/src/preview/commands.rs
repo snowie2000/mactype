@@ -7,7 +7,7 @@ use super::{
     },
 };
 use crate::installation_root;
-use std::{collections::BTreeMap, env};
+use std::collections::BTreeMap;
 use tauri::AppHandle;
 
 pub(super) fn scan_installation(state: &PreviewState) -> Result<InstallationStatus, String> {
@@ -66,8 +66,9 @@ pub(super) fn preview_diagnostics(state: &PreviewState) -> Result<Vec<String>, S
     state.with_manager(|manager| Ok(manager.diagnostics()))
 }
 
+#[cfg(feature = "ci-smoke")]
 pub(super) fn ci_force_preview_crash(state: &PreviewState) -> Result<(), String> {
-    if env::var_os("MACTYPE_CI_SMOKE_FILE").is_none() {
+    if crate::app::ci_smoke_marker().is_none() {
         return Err("preview crash injection is available only during CI smoke tests".to_owned());
     }
     state.with_manager(|manager| manager.force_terminate_for_ci())
