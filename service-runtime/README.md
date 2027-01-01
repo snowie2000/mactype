@@ -50,7 +50,10 @@ In product terminology, **신식 서비스** is this open-source runtime and **�
 - An SCM `Running` state is not health. Ready is reported separately through
   `\\.\pipe\MacTypeControlCenter.health.v1` after the protected active profile and
   all required readiness components validate, including exact byte and digest parity
-  between the active protected profile and the DLL-adjacent `MacType.ini`.
+  between the active protected profile and the DLL-adjacent `MacType.ini`. When another
+  process holds that name, the service publishes under
+  `\\.\pipe\ProtectedPrefix\Administrators\` instead. Any signed-in user can keep those
+  pipes busy, so setup reads the same report from a pipe only administrators may open.
 - Existing services with a foreign ImagePath, account, service type, or start mode are
   never started, stopped, reconfigured, or removed.
 - This workspace contains no Tauri or WebView dependency.

@@ -12,7 +12,7 @@ pub(super) fn read_health(process_id: u32) -> Result<LiveHealthReport, String> {
         LIVE_HEALTH_ATTEMPTS,
         || {
             let mut client =
-                NamedPipeClient::open_read_from_process(effective_health_pipes(), process_id)
+                NamedPipeClient::open_read_from_process(&effective_health_pipes(), process_id)
                     .map_err(|error| error.to_string())?;
             Ok(LiveHealthReport {
                 server_pid: process_id,

@@ -1,7 +1,7 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use mactype_service_contract::{HealthReport, HealthState, effective_health_pipes};
+use mactype_service_contract::{HealthReport, HealthState};
 use mactype_service_platform::NamedPipeClient;
 
 use crate::SetupError;
@@ -19,12 +19,12 @@ fn health_report_matches_expected_profile(
 }
 
 pub(super) fn wait_for_ready_health(
+    pipes: &[&str],
     expected_service_pid: u32,
     expected_profile_digest: Option<&str>,
     timeout: Duration,
 ) -> Result<(), SetupError> {
     let deadline = Instant::now() + timeout;
-    let pipes = effective_health_pipes();
     while Instant::now() < deadline {
         // The pipe is absent until the service publishes it; every open
         // failure is a reason to keep polling rather than an error.
@@ -61,13 +61,43 @@ pub(super) fn wait_for_ready_health(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use mactype_service_contract::HealthReport;
+    use mactype_service_host::{HealthPublisher, HostEventLogger, NamedPipeHealthPublisher};
     use mactype_service_platform::{
         ConnectOutcome, NamedPipeClient, NamedPipeServer, SecurityDescriptor,
     };
     use windows_sys::Win32::Foundation::ERROR_PIPE_NOT_CONNECTED;
 
-    use super::health_report_matches_expected_profile;
+    use super::{health_report_matches_expected_profile, wait_for_ready_health};
+
+    #[test]
+    fn setup_reads_ready_health_while_clients_keep_the_public_pipes_busy() {
+        let pid = std::process::id();
+        let [setup, public, fallback, unused] = ["setup", "public", "fallback", "unused"]
+            .map(|label| format!(r"\\.\pipe\mactype-setup-health-busy-{pid}-{label}"));
+        // A client that reconnects in a loop takes every free moment of a
+        // single-instance pipe; one that is never released is the limit of that.
+        let descriptor = SecurityDescriptor::from_sddl("D:P(A;;GA;;;WD)").unwrap();
+        let _busy = [&public, &fallback].map(|name| {
+            let server = NamedPipeServer::create(name, &descriptor, 1024).unwrap();
+            (server, NamedPipeClient::open_read(name).unwrap())
+        });
+        let directory = tempfile::tempdir().unwrap();
+        let events = HostEventLogger::new(directory.path().join("events.log"));
+        // The publisher's own setup pipe refuses a test run without
+        // administrator rights, so its next pipe takes that place here.
+        let publisher =
+            NamedPipeHealthPublisher::start([&unused, &setup, &unused], &events).unwrap();
+        let digest = format!("sha256:{}", "a".repeat(64));
+        publisher
+            .publish(&HealthReport::ready("0.2.0", Some(digest)))
+            .unwrap();
+
+        let timeout = Duration::from_secs(5);
+        wait_for_ready_health(&[&setup, &public, &fallback], pid, None, timeout).unwrap();
+    }
 
     #[test]
     fn a_pipe_the_service_already_dropped_is_polled_again() {
@@ -92,7 +122,7 @@ mod tests {
         let pipes = [primary.as_str(), backup.as_str()];
         for expected in [0, pid + 1, pid] {
             let _backup = NamedPipeServer::create(&backup, &descriptor, 1024).unwrap();
-            let client = NamedPipeClient::open_read_from_process(pipes, expected);
+            let client = NamedPipeClient::open_read_from_process(&pipes, expected);
             assert_eq!(client.is_ok(), expected == pid);
         }
     }

@@ -65,6 +65,7 @@ pub const fn effective_health_pipe_name() -> &'static str {
     }
 }
 
+/// The pipes any signed-in user may read, in the order the service tries them.
 pub const fn effective_health_pipes() -> [&'static str; 2] {
     let protected = if cfg!(feature = "ci-test-adapter") {
         r"\\.\pipe\ProtectedPrefix\Administrators\MacTypeControlCenterTest.health.v1"
@@ -72,6 +73,18 @@ pub const fn effective_health_pipes() -> [&'static str; 2] {
         r"\\.\pipe\ProtectedPrefix\Administrators\MacTypeControlCenter.health.v1"
     };
     [effective_health_pipe_name(), protected]
+}
+
+/// The pipe only administrators may open, then the public ones, which are all
+/// that an earlier service serves.
+pub const fn effective_setup_health_pipes() -> [&'static str; 3] {
+    let setup = if cfg!(feature = "ci-test-adapter") {
+        r"\\.\pipe\ProtectedPrefix\Administrators\MacTypeControlCenterTest.setup-health.v1"
+    } else {
+        r"\\.\pipe\ProtectedPrefix\Administrators\MacTypeControlCenter.setup-health.v1"
+    };
+    let [public, fallback] = effective_health_pipes();
+    [setup, public, fallback]
 }
 
 pub use appinit::{AppInitValueError, appinit_mactype_conflict};

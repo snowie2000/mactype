@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use mactype_service_contract::{
     HealthReport, HealthState, SERVICE_DISPLAY_NAME, effective_service_name,
-    owned_service_identity, service_configuration_drift,
+    effective_setup_health_pipes, owned_service_identity, service_configuration_drift,
 };
 use mactype_service_platform::{
     Process, ProcessAccess, ServiceAccess, ServiceConfig, ServiceHandle, ServiceState,
@@ -295,7 +295,12 @@ impl ServiceManager {
                 "SCM reported a running service without a process identity".to_owned(),
             ));
         }
-        wait_for_ready_health(status.process_id, expected_profile_digest, HEALTH_TIMEOUT)
+        wait_for_ready_health(
+            &effective_setup_health_pipes(),
+            status.process_id,
+            expected_profile_digest,
+            HEALTH_TIMEOUT,
+        )
     }
 
     pub fn is_running(&self) -> Result<bool, SetupError> {
