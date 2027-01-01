@@ -24,6 +24,19 @@ fn appinit_conflicts_only_when_enabled_value_names_a_mactype_dll() {
 #[test]
 fn enabled_malformed_appinit_value_fails_closed() {
     assert!(appinit_mactype_conflict(true, Some(&wide("Other.dll\0MacType.dll"))).is_err());
-    assert!(appinit_mactype_conflict(true, Some(&[b'M' as u16, b'a' as u16])).is_err());
     assert!(appinit_mactype_conflict(true, Some(&[0xD800, 0])).is_err());
+}
+
+#[test]
+fn appinit_normalizes_the_terminator_within_the_64_kib_limit() {
+    let dll = wide("MacType.dll");
+    assert!(appinit_mactype_conflict(true, Some(&dll[..dll.len() - 1])).unwrap());
+    let mut value = vec![b'a' as u16; 32767];
+    assert!(!appinit_mactype_conflict(true, Some(&value)).unwrap());
+    value.push(0);
+    assert!(!appinit_mactype_conflict(true, Some(&value)).unwrap());
+    value[32767] = b'a' as u16;
+    assert!(appinit_mactype_conflict(true, Some(&value)).is_err());
+    value.push(0);
+    assert!(appinit_mactype_conflict(true, Some(&value)).is_err());
 }

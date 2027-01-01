@@ -1,5 +1,7 @@
 use std::fmt;
 
+const MAX_APPINIT_BYTES: usize = 64 * 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppInitValueError;
 
@@ -21,10 +23,9 @@ pub fn appinit_mactype_conflict(
     let Some(value) = value else {
         return Ok(false);
     };
-    let Some((&0, content)) = value.split_last() else {
-        return Err(AppInitValueError);
-    };
-    if content.contains(&0) {
+    let content = value.strip_suffix(&[0]).unwrap_or(value);
+    // Reserve one UTF-16 unit for the terminator even if the registry omitted it.
+    if std::mem::size_of_val(content) >= MAX_APPINIT_BYTES || content.contains(&0) {
         return Err(AppInitValueError);
     }
     let decoded = String::from_utf16(content).map_err(|_| AppInitValueError)?;

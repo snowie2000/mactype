@@ -38,17 +38,7 @@ fn read_appinit_dlls(view: mactype_service_platform::RegistryView) -> Result<Opt
     else {
         return Ok(None);
     };
-    // RegGetValueW appended the terminator a stored REG_SZ may lack; the
-    // contract parser still requires it.
-    Ok(key
-        .read_string_units("AppInit_DLLs")
-        .map_err(|_| ())?
-        .map(|mut units| {
-            if units.last() != Some(&0) {
-                units.push(0);
-            }
-            units
-        }))
+    key.read_string_units("AppInit_DLLs").map_err(|_| ())
 }
 
 #[cfg(windows)]

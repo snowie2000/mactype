@@ -4,7 +4,6 @@ use mactype_service_platform::{RegistryKey, RegistryRoot, RegistryView};
 use crate::ConflictObservation;
 
 const APPINIT_KEY: &str = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Windows";
-const MAX_APPINIT_BYTES: usize = 64 * 1024;
 
 pub fn observe_conflict() -> ConflictObservation {
     match [RegistryView::Native64, RegistryView::Native32]
@@ -52,20 +51,7 @@ fn read_dlls(view: RegistryView) -> Result<Option<Vec<u16>>, ()> {
     let Some(key) = open_appinit_key(view)? else {
         return Ok(None);
     };
-    let mut units = match key.read_string_units("AppInit_DLLs") {
-        Ok(Some(units)) => units,
-        Ok(None) => return Ok(None),
-        Err(_) => return Err(()),
-    };
-    // The contract parser expects the NUL terminator RegGetValueW used to
-    // guarantee; a raw registry string may have been stored without one.
-    if units.last() != Some(&0) {
-        units.push(0);
-    }
-    if units.len() * 2 > MAX_APPINIT_BYTES {
-        return Err(());
-    }
-    Ok(Some(units))
+    key.read_string_units("AppInit_DLLs").map_err(|_| ())
 }
 
 #[cfg(test)]

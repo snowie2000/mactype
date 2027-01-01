@@ -644,7 +644,8 @@ fn appinit_blocks_only_enabled_mactype_dlls_and_fails_closed() {
     assert!(!appinit_view_conflict(Ok(false), Err(())).unwrap());
     assert!(!appinit_view_conflict(Ok(true), Ok(Some(other))).unwrap());
     assert!(appinit_view_conflict(Err(()), Ok(None)).is_err());
-    assert!(appinit_view_conflict(Ok(true), Ok(Some(vec![b'M' as u16]))).is_err());
+    assert!(appinit_view_conflict(Ok(true), Err(())).is_err());
+    assert!(!appinit_view_conflict(Ok(true), Ok(Some(vec![b'M' as u16]))).unwrap());
 }
 
 #[test]
