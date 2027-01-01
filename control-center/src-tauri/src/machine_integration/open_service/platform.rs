@@ -144,7 +144,7 @@ pub(super) fn query() -> SystemServiceStatus {
         _ => InstallationState::Invalid,
     };
     let live_report = (runtime == RuntimeState::Running)
-        .then(read_health)
+        .then(|| read_health(service_process_id))
         .and_then(Result::ok);
     let persisted_report = read_persisted_health(&service_root).ok();
     let selected =

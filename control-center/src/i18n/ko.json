@@ -632,6 +632,7 @@
   "event.service-installed": "서비스 설치를 마쳤습니다.",
   "event.service-stopped": "서비스를 중지했습니다.",
   "event.service-health-changed": "서비스 상태: {state}.",
+  "event.service-health-pipe-fallback": "기본 상태 확인 파이프를 사용할 수 없어 보호된 파이프로 변경했습니다.",
   "event.injection-summary": "최근 1분 동안 {injected}개 프로그램에 적용했습니다. 실패 {failed}건, 건너뜀 {skipped}건.",
   "event.injection-failed": "{process}에 적용하지 못했습니다 ({reason}).",
   "event.helper-broker-failed": "{architecture} 앱에 MacType을 적용하지 못했습니다({code}).",

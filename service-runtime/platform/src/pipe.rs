@@ -187,11 +187,26 @@ impl NamedPipeClient {
                 FILE_SHARE_READ,
                 null(),
                 OPEN_EXISTING,
-                FILE_ATTRIBUTE_NORMAL,
+                FILE_ATTRIBUTE_NORMAL | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
                 null_mut(),
             )
         };
         Ok(Self(OwnedHandle::from_creation(handle)?))
+    }
+
+    /// Authenticate before the first read: a foreign server need not send a message.
+    pub fn open_read_from_process([primary, fallback]: [&str; 2], pid: u32) -> io::Result<Self> {
+        let open = |name| {
+            let client = Self::open_read(name)?;
+            if client.server_process_id()? != pid {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "pipe server PID does not match the expected process",
+                ));
+            }
+            Ok(client)
+        };
+        open(primary).or_else(|_| open(fallback))
     }
 
     /// The PID of the process serving the other end.
@@ -217,6 +232,12 @@ impl NamedPipeClient {
             return Err(io::Error::last_os_error());
         }
         Ok((read as usize).min(buffer.len()))
+    }
+}
+
+impl io::Read for NamedPipeClient {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        NamedPipeClient::read(self, buffer)
     }
 }
 

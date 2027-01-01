@@ -1,27 +1,26 @@
 use super::super::{HealthReport, LiveHealthReport, read_bounded_regular_file};
-use mactype_service_contract::effective_health_pipe_name;
-use std::{fs, io::Read, path::Path, time::Duration};
+use mactype_service_contract::effective_health_pipes;
+use mactype_service_platform::NamedPipeClient;
+use std::{io::Read, path::Path, time::Duration};
 
 const MAX_HEALTH_BYTES: u64 = 16 * 1024;
 const LIVE_HEALTH_ATTEMPTS: usize = 8;
 const LIVE_HEALTH_POLL: Duration = Duration::from_millis(25);
 
-pub(super) fn read_health() -> Result<LiveHealthReport, String> {
-    read_health_with_retry(LIVE_HEALTH_ATTEMPTS, read_health_once, || {
-        std::thread::sleep(LIVE_HEALTH_POLL)
-    })
-}
-
-fn read_health_once() -> Result<LiveHealthReport, String> {
-    let mut file =
-        fs::File::open(effective_health_pipe_name()).map_err(|error| error.to_string())?;
-    let server_pid = mactype_service_platform::named_pipe_server_process_id(&file)
-        .map_err(|_| "service health pipe server PID is unavailable".to_owned())?;
-    if server_pid == 0 {
-        return Err("service health pipe server PID is unavailable".to_owned());
-    }
-    let report = read_health_message(&mut file)?;
-    Ok(LiveHealthReport { server_pid, report })
+pub(super) fn read_health(process_id: u32) -> Result<LiveHealthReport, String> {
+    read_health_with_retry(
+        LIVE_HEALTH_ATTEMPTS,
+        || {
+            let mut client =
+                NamedPipeClient::open_read_from_process(effective_health_pipes(), process_id)
+                    .map_err(|error| error.to_string())?;
+            Ok(LiveHealthReport {
+                server_pid: process_id,
+                report: read_health_message(&mut client)?,
+            })
+        },
+        || std::thread::sleep(LIVE_HEALTH_POLL),
+    )
 }
 
 fn read_health_with_retry(
@@ -60,14 +59,7 @@ fn read_health_message(reader: &mut impl Read) -> Result<HealthReport, String> {
 pub(in crate::machine_integration::open_service) fn read_health_for_scm_process(
     process_id: u32,
 ) -> Result<HealthReport, String> {
-    let live = read_health()?;
-    if process_id == 0 || live.server_pid != process_id {
-        return Err(format!(
-            "service health pipe PID {} does not match SCM PID {process_id}",
-            live.server_pid
-        ));
-    }
-    Ok(live.report)
+    Ok(read_health(process_id)?.report)
 }
 
 pub(super) fn read_persisted_health(service_root: &Path) -> Result<HealthReport, String> {
@@ -84,7 +76,7 @@ pub(super) fn read_persisted_health(service_root: &Path) -> Result<HealthReport,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io;
+    use std::{fs, io};
 
     struct OneMessageThenBrokenPipe {
         message: Option<Vec<u8>>,

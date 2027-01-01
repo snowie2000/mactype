@@ -632,6 +632,7 @@
   "event.service-installed": "The service was installed successfully.",
   "event.service-stopped": "The service was stopped.",
   "event.service-health-changed": "Service status: {state}.",
+  "event.service-health-pipe-fallback": "The default health pipe was unavailable. The service switched to a protected pipe.",
   "event.injection-summary": "Applied to {injected} programs in the last minute; {failed} failed, {skipped} skipped.",
   "event.injection-failed": "Could not apply to {process} ({reason}).",
   "event.helper-broker-failed": "Could not apply MacType to {architecture} apps ({code}).",

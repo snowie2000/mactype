@@ -632,6 +632,7 @@
   "event.service-installed": "服务已成功安装。",
   "event.service-stopped": "服务已停止。",
   "event.service-health-changed": "服务状态：{state}。",
+  "event.service-health-pipe-fallback": "默认健康检查管道不可用，服务已切换到受保护的管道。",
   "event.injection-summary": "最近一分钟已应用到 {injected} 个程序；失败 {failed} 个，跳过 {skipped} 个。",
   "event.injection-failed": "无法应用到 {process}（{reason}）。",
   "event.helper-broker-failed": "无法向 {architecture} 应用应用 MacType（{code}）。",

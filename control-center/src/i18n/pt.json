@@ -632,6 +632,7 @@
   "event.service-installed": "O serviço foi instalado.",
   "event.service-stopped": "O serviço foi parado.",
   "event.service-health-changed": "Estado do serviço: {state}.",
+  "event.service-health-pipe-fallback": "O canal de estado padrão não estava disponível. O serviço passou a usar um canal protegido.",
   "event.injection-summary": "Aplicado a {injected} programas no último minuto; {failed} falharam, {skipped} ignorados.",
   "event.injection-failed": "Não foi possível aplicar a {process} ({reason}).",
   "event.helper-broker-failed": "Não foi possível aplicar o MacType a aplicativos {architecture} ({code}).",

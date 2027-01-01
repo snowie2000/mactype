@@ -632,6 +632,7 @@
   "event.service-installed": "El servicio se instaló correctamente.",
   "event.service-stopped": "El servicio se detuvo.",
   "event.service-health-changed": "Estado del servicio: {state}.",
+  "event.service-health-pipe-fallback": "El canal de estado predeterminado no estaba disponible. El servicio cambió a un canal protegido.",
   "event.injection-summary": "Aplicado a {injected} programas en el último minuto; {failed} fallaron, {skipped} omitidos.",
   "event.injection-failed": "No se pudo aplicar a {process} ({reason}).",
   "event.helper-broker-failed": "No se pudo aplicar MacType a las aplicaciones {architecture} ({code}).",

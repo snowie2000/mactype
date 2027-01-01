@@ -1,26 +1,12 @@
-use std::io;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use mactype_service_contract::{HealthReport, HealthState, effective_health_pipe_name};
+use mactype_service_contract::{HealthReport, HealthState, effective_health_pipes};
 use mactype_service_platform::NamedPipeClient;
-use windows_sys::Win32::Foundation::ERROR_PIPE_NOT_CONNECTED;
 
 use crate::SetupError;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
-
-/// The service disconnects every client as soon as its report is written, so a
-/// client that was scheduled late can lose the pipe before it has asked who
-/// serves it. That says nothing about the service: no identity was accepted,
-/// and the next poll opens a new connection.
-fn server_already_disconnected(error: &io::Error) -> bool {
-    error.raw_os_error() == Some(ERROR_PIPE_NOT_CONNECTED as i32)
-}
-
-fn health_server_matches_expected(expected_service_pid: u32, server_pid: u32) -> bool {
-    expected_service_pid != 0 && server_pid != 0 && expected_service_pid == server_pid
-}
 
 fn health_report_matches_expected_profile(
     report: &HealthReport,
@@ -38,25 +24,11 @@ pub(super) fn wait_for_ready_health(
     timeout: Duration,
 ) -> Result<(), SetupError> {
     let deadline = Instant::now() + timeout;
-    let pipe_name = effective_health_pipe_name();
+    let pipes = effective_health_pipes();
     while Instant::now() < deadline {
         // The pipe is absent until the service publishes it; every open
         // failure is a reason to keep polling rather than an error.
-        if let Ok(client) = NamedPipeClient::open_read(pipe_name) {
-            let server_pid = match client.server_process_id() {
-                Ok(server_pid) => server_pid,
-                Err(error) if server_already_disconnected(&error) => {
-                    drop(client);
-                    thread::sleep(POLL_INTERVAL);
-                    continue;
-                }
-                Err(error) => return Err(SetupError::Io(error)),
-            };
-            if !health_server_matches_expected(expected_service_pid, server_pid) {
-                return Err(SetupError::Runtime(format!(
-                    "health pipe server PID {server_pid} does not match SCM service PID {expected_service_pid}"
-                )));
-            }
+        if let Ok(client) = NamedPipeClient::open_read_from_process(pipes, expected_service_pid) {
             let mut buffer = vec![0u8; 16 * 1024];
             let read = client.read(&mut buffer).unwrap_or(0);
             drop(client);
@@ -89,18 +61,13 @@ pub(super) fn wait_for_ready_health(
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-
     use mactype_service_contract::HealthReport;
     use mactype_service_platform::{
         ConnectOutcome, NamedPipeClient, NamedPipeServer, SecurityDescriptor,
     };
-    use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
+    use windows_sys::Win32::Foundation::ERROR_PIPE_NOT_CONNECTED;
 
-    use super::{
-        health_report_matches_expected_profile, health_server_matches_expected,
-        server_already_disconnected,
-    };
+    use super::health_report_matches_expected_profile;
 
     #[test]
     fn a_pipe_the_service_already_dropped_is_polled_again() {
@@ -113,18 +80,21 @@ mod tests {
         server.disconnect();
 
         let error = client.server_process_id().unwrap_err();
-        assert!(server_already_disconnected(&error), "{error:?}");
-        assert!(!server_already_disconnected(&io::Error::from_raw_os_error(
-            ERROR_ACCESS_DENIED as i32
-        )));
+        assert_eq!(error.raw_os_error(), Some(ERROR_PIPE_NOT_CONNECTED as i32));
     }
 
     #[test]
     fn ready_health_is_accepted_only_from_the_verified_service_process() {
-        assert!(health_server_matches_expected(42, 42));
-        assert!(!health_server_matches_expected(0, 42));
-        assert!(!health_server_matches_expected(42, 0));
-        assert!(!health_server_matches_expected(42, 43));
+        let pid = std::process::id();
+        let primary = format!(r"\\.\pipe\mactype-health-primary-{pid}");
+        let backup = format!(r"\\.\pipe\mactype-health-backup-{pid}");
+        let descriptor = SecurityDescriptor::from_sddl("D:P(A;;GA;;;WD)").unwrap();
+        let pipes = [primary.as_str(), backup.as_str()];
+        for expected in [0, pid + 1, pid] {
+            let _backup = NamedPipeServer::create(&backup, &descriptor, 1024).unwrap();
+            let client = NamedPipeClient::open_read_from_process(pipes, expected);
+            assert_eq!(client.is_ok(), expected == pid);
+        }
     }
 
     #[test]

@@ -28,6 +28,7 @@ pub enum HostEvent {
         error: StructuredServiceError,
     },
     ServiceStopped,
+    HealthPipeFallback,
     HealthChanged {
         state: HealthState,
         error: Option<StructuredServiceError>,
@@ -120,6 +121,13 @@ impl HostEventLogger {
                     None,
                 );
             }
+            HostEvent::HealthPipeFallback => logger.write(
+                EventSeverity::Notice,
+                EventArea::Service,
+                "service-health-pipe-fallback",
+                BTreeMap::new(),
+                None,
+            ),
             HostEvent::HealthChanged { state, error } => {
                 logger.health_changed(state, error.as_ref());
             }

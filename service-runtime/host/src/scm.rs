@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use mactype_service_contract::{
     HEALTH_PROTOCOL_VERSION, HealthReport, HealthState, InjectionTelemetry, MachinePaths,
-    ReadinessReport, StructuredServiceError, effective_health_pipe_name, effective_service_name,
+    ReadinessReport, StructuredServiceError, effective_health_pipes, effective_service_name,
 };
 use mactype_service_platform::run_service_dispatcher;
 
@@ -79,13 +79,12 @@ fn run_registered_service(
     spawn_crash_once_adapter(paths.clone());
     let initializer = WindowsOpenServiceInitializer::new(paths, events.clone());
     let health =
-        NamedPipeHealthPublisher::start(effective_health_pipe_name()).map_err(|error| {
-            StructuredServiceError {
+        NamedPipeHealthPublisher::start_with_fallback(effective_health_pipes(), events.as_ref())
+            .map_err(|error| StructuredServiceError {
                 code: "health-pipe-start-failed".to_owned(),
-                message: format!("the service could not create its fixed health pipe: {error}"),
+                message: format!("the service could not create either health pipe: {error}"),
                 win32_error: error.raw_os_error().map(|value| value as u32),
-            }
-        })?;
+            })?;
     let composite = CompositeHealthPublisher::new(&health, persisted);
     ServiceRuntime::new(service_runtime_version(), events)
         .run(&reporter, &composite, &initializer, &stop)

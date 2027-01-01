@@ -7,7 +7,7 @@ use std::time::Duration;
 use mactype_service_contract::HealthReport;
 use mactype_service_platform::{ConnectOutcome, NamedPipeServer, SecurityDescriptor};
 
-use crate::HealthPublisher;
+use crate::{HealthPublisher, HostEvent, HostEventSink};
 
 pub const HEALTH_PIPE_SECURITY_SDDL: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GR;;;AU)";
 const MAX_HEALTH_MESSAGE_BYTES: usize = 16 * 1024;
@@ -19,6 +19,17 @@ pub struct NamedPipeHealthPublisher {
 }
 
 impl NamedPipeHealthPublisher {
+    pub fn start_with_fallback(
+        [primary, protected]: [&str; 2],
+        events: &dyn HostEventSink,
+    ) -> io::Result<Self> {
+        Self::start(primary).or_else(|_| {
+            let publisher = Self::start(protected)?;
+            events.record(HostEvent::HealthPipeFallback);
+            Ok(publisher)
+        })
+    }
+
     pub fn start(pipe_name: &str) -> io::Result<Self> {
         let descriptor = SecurityDescriptor::from_sddl(HEALTH_PIPE_SECURITY_SDDL)?;
         let server = NamedPipeServer::create(pipe_name, &descriptor, 16 * 1024)?;

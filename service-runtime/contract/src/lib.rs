@@ -64,4 +64,14 @@ pub const fn effective_health_pipe_name() -> &'static str {
         HEALTH_PIPE_NAME
     }
 }
+
+pub const fn effective_health_pipes() -> [&'static str; 2] {
+    let protected = if cfg!(feature = "ci-test-adapter") {
+        r"\\.\pipe\ProtectedPrefix\Administrators\MacTypeControlCenterTest.health.v1"
+    } else {
+        r"\\.\pipe\ProtectedPrefix\Administrators\MacTypeControlCenter.health.v1"
+    };
+    [effective_health_pipe_name(), protected]
+}
+
 pub use appinit::{AppInitValueError, appinit_mactype_conflict};
