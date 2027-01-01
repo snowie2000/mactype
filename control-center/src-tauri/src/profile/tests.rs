@@ -653,6 +653,34 @@ fn whitespace_delimited_shadow_is_parsed_without_panicking() {
 }
 
 #[test]
+fn shadow_offset_limits_apply_only_to_changed_shadows() {
+    let path = temp_profile(b"[General]\r\nShadow=256,-300,3,010203,4,A0B0C0\r\n");
+    let mut document = ProfileDocument::open(&path).unwrap();
+    let mut advanced = document.snapshot().advanced;
+    let legacy = advanced.shadow.as_ref().unwrap();
+    assert_eq!((legacy.offset_x, legacy.offset_y), (256, -300));
+    advanced.lcd_filter_weight = Some(vec![1, 2, 3, 4, 5]);
+    document.update_advanced(advanced).unwrap();
+    let before = document.encoded().unwrap();
+    let mut edit = document.snapshot().advanced;
+    assert_eq!(edit.shadow.as_ref().unwrap().offset_x, 256);
+    for (x, y) in [(-129, 0), (0, 129)] {
+        let shadow = edit.shadow.as_mut().unwrap();
+        shadow.offset_x = x;
+        shadow.offset_y = y;
+        assert!(document.update_advanced(edit.clone()).is_err());
+        assert_eq!(document.encoded().unwrap(), before);
+    }
+    let shadow = edit.shadow.as_mut().unwrap();
+    shadow.offset_x = 128;
+    shadow.offset_y = -300;
+    document.update_advanced(edit.clone()).unwrap();
+    edit.shadow.as_mut().unwrap().offset_y = -128;
+    document.update_advanced(edit).unwrap();
+    let _ = fs::remove_file(path);
+}
+
+#[test]
 fn rejected_advanced_edit_is_transactional() {
     let path = temp_profile(b"[General]\r\nShadow=1,2,3,010203,4,A0B0C0\r\n");
     let mut document = ProfileDocument::open(&path).unwrap();

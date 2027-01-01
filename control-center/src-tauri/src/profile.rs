@@ -204,7 +204,7 @@ pub struct ProfileLists {
     pub exclude_substitution_modules: Vec<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShadowSetting {
     pub offset_x: i32,

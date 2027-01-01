@@ -203,7 +203,7 @@ impl ProfileDocument {
         (values.len() == length).then_some(values)
     }
 
-    fn shadow(&self) -> Option<ShadowSetting> {
+    pub(super) fn shadow(&self) -> Option<ShadowSetting> {
         let raw = self.raw_value("General", "Shadow")?;
         let parts = raw
             .split(|character: char| character == ',' || character.is_whitespace())

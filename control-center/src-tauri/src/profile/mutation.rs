@@ -212,10 +212,14 @@ impl ProfileDocument {
     }
 
     pub(super) fn set_advanced(&mut self, advanced: AdvancedProfile) -> Result<(), String> {
-        let rendered = render_advanced_profile(advanced)?;
+        let current_shadow = self.shadow();
+        let shadow_changed = advanced.shadow != current_shadow;
+        let rendered = render_advanced_profile(advanced, current_shadow.as_ref())?;
 
         // Composite edits must be fully rendered before touching nodes or a late error corrupts undo state.
-        self.set_raw_value("General", "Shadow", rendered.shadow, "advanced:shadow");
+        if shadow_changed {
+            self.set_raw_value("General", "Shadow", rendered.shadow, "advanced:shadow");
+        }
         self.set_raw_value(
             "General",
             "LcdFilterWeight",
