@@ -53,6 +53,11 @@ mod tests {
 
     #[test]
     fn rollback_failure_has_a_distinct_exit_code() {
+        let combined = SetupError::combine_operation_and_restore_error(
+            SetupError::Runtime("install failed".into()),
+            SetupError::Runtime("restore failed".into()),
+        );
+        assert_eq!(exit_code_for(&combined), 3);
         let rollback = SetupError::RollbackFailed {
             operation: "runtime activation failed (operation)".to_owned(),
             restoration: "pointer restoration failed: restoration".to_owned(),

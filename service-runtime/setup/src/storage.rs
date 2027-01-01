@@ -101,6 +101,15 @@ impl std::error::Error for SetupError {
 }
 
 impl SetupError {
+    pub fn combine_operation_and_restore_error(operation: Self, restoration: Self) -> Self {
+        Self::RollbackFailed {
+            operation: operation.to_string(),
+            restoration: format!(
+                "additionally failed to restore the caller's service state: {restoration}"
+            ),
+        }
+    }
+
     pub(crate) fn at_machine_path(self, operation: &'static str, path: &Path) -> Self {
         Self::MachineOperation {
             operation,

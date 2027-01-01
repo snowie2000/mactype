@@ -68,7 +68,10 @@ pub(super) fn install(context: &BrokerContext) -> Result<String, SetupError> {
         Ok((installed, ())) => installed,
         Err(operation) => {
             if let Err(restoration) = runtime_recovery::recover(&context.paths, &context.manager) {
-                return Err(combine_operation_and_restore_error(operation, restoration));
+                return Err(SetupError::combine_operation_and_restore_error(
+                    operation,
+                    restoration,
+                ));
             }
             crate::event_log::rollback_completed("service");
             return Err(operation);
@@ -106,7 +109,10 @@ pub(super) fn upgrade(context: &BrokerContext) -> Result<String, SetupError> {
         Ok(installed) => installed,
         Err(operation) => {
             if let Err(restoration) = restore_upgrade_state(context, &previous, &recovery_plan) {
-                return Err(combine_operation_and_restore_error(operation, restoration));
+                return Err(SetupError::combine_operation_and_restore_error(
+                    operation,
+                    restoration,
+                ));
             }
             crate::event_log::rollback_completed("upgrade");
             return Err(operation);
@@ -162,12 +168,18 @@ pub(super) fn repair(context: &BrokerContext) -> Result<String, SetupError> {
     })();
     if let Err(operation) = repair {
         if let Err(restoration) = runtime_recovery::recover(&context.paths, &context.manager) {
-            return Err(combine_operation_and_restore_error(operation, restoration));
+            return Err(SetupError::combine_operation_and_restore_error(
+                operation,
+                restoration,
+            ));
         }
         if plan.0.contains(&RepairStep::StartReady)
             && let Err(restoration) = context.manager.start_and_wait_ready()
         {
-            return Err(combine_operation_and_restore_error(operation, restoration));
+            return Err(SetupError::combine_operation_and_restore_error(
+                operation,
+                restoration,
+            ));
         }
         crate::event_log::rollback_completed("service");
         return Err(operation);
@@ -227,15 +239,6 @@ fn restore_upgrade_state(
     Ok(())
 }
 
-fn combine_operation_and_restore_error(
-    operation: SetupError,
-    restoration: SetupError,
-) -> SetupError {
-    SetupError::Runtime(format!(
-        "{operation}; additionally failed to restore the caller's service state: {restoration}"
-    ))
-}
-
 fn version_result(verb: &str, version: &str) -> String {
     format!("{{\"ok\":true,\"verb\":\"{verb}\",\"version\":\"{version}\"}}")
 }
@@ -283,7 +286,7 @@ mod tests {
 
     #[test]
     fn upgrade_and_restoration_failures_are_both_reported() {
-        let error = combine_operation_and_restore_error(
+        let error = SetupError::combine_operation_and_restore_error(
             SetupError::Runtime("upgrade failed".to_owned()),
             SetupError::Runtime("restart failed".to_owned()),
         );
@@ -295,7 +298,7 @@ mod tests {
 
     #[test]
     fn repair_and_restoration_failures_are_both_reported() {
-        let error = combine_operation_and_restore_error(
+        let error = SetupError::combine_operation_and_restore_error(
             SetupError::Runtime("repair failed".to_owned()),
             SetupError::Runtime("state restart failed".to_owned()),
         );
