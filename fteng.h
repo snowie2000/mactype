@@ -10,6 +10,7 @@
 #include "ftref.h"
 #include <math.h>
 #include "undocAPI.h"
+#include "engine_font.h"
 
 class FreeTypeFontEngine;
 extern FreeTypeFontEngine* g_pFTEngine;
@@ -384,9 +385,11 @@ public:
 		if (!m_nMaxSizes)
 			m_nMaxSizes = FTC_MAX_SIZES_DEFAULT;
 		//extern BOOL g_EngineCreateFont;
-			if (pSettings->FontSubstitutes() < SETTING_FONTSUBSTITUTE_ALL)
+			if (pSettings->FontSubstitutes() < SETTING_FONTSUBSTITUTE_ALL) {
+				const CEngineFontRequest engineFont;
 				m_ggoFont = CreateFont(10,0,0,0,weight,italic,0,0,DEFAULT_CHARSET,0,FONT_MAGIC_NUMBER,0,0,name);	
 					//use magic number to create unsubstitud font
+			}
 			else
 				m_ggoFont = CreateFont(10,0,0,0,weight,italic,0,0,DEFAULT_CHARSET,0,0,0,0,name);
 			HDC hdc = CreateCompatibleDC(NULL);
