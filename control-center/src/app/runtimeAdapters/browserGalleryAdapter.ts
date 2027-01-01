@@ -19,6 +19,7 @@ import {
   type SessionTarget,
 } from "../model.ts";
 import type { ControlCenterRuntimeAdapter } from "../runtimeAdapter";
+import { appVersion } from "../appVersion.ts";
 import { normalizeEvents } from "../../features/events/normalizeEvent.ts";
 import {
   galleryExecutionStatus,
@@ -82,9 +83,9 @@ function galleryEvents(now = Date.now()): ReadonlyArray<EventRecord> {
   const minute = 60_000;
   const query = new URLSearchParams(window.location.search);
   const events: EventRecord[] = [
-    { v: 1, ts: now - 26 * 60 * minute, severity: "info", area: "control-center", code: "app-started", params: { version: "0.1.0" }, detail: null, source: "control-center" },
+    { v: 1, ts: now - 26 * 60 * minute, severity: "info", area: "control-center", code: "app-started", params: { version: appVersion }, detail: null, source: "control-center" },
     { v: 1, ts: now - 25 * 60 * minute, severity: "info", area: "service", code: "service-installed", params: {}, detail: null, source: "control-center" },
-    { v: 1, ts: now - 25 * 60 * minute + 8_000, severity: "info", area: "service", code: "service-started", params: { version: "0.1.0" }, detail: null, source: "service-host" },
+    { v: 1, ts: now - 25 * 60 * minute + 8_000, severity: "info", area: "service", code: "service-started", params: { version: appVersion }, detail: null, source: "service-host" },
     { v: 1, ts: now - 24 * 60 * minute, severity: "info", area: "injection", code: "injection-summary", params: { injected: "14", failed: "0", skipped: "3" }, detail: null, source: "service-host" },
     { v: 1, ts: now - 11 * 60 * minute, severity: "warning", area: "injection", code: "injection-failed", params: { process: "vgtray.exe", reason: "protected-process" }, detail: null, source: "service-host" },
     { v: 1, ts: now - 10 * 60 * minute, severity: "warning", area: "injection", code: "injection-failed", params: { process: "vgtray.exe", reason: "protected-process" }, detail: null, source: "service-host" },
@@ -264,7 +265,7 @@ export const browserGalleryAdapter: ControlCenterRuntimeAdapter = {
   },
 
   loadDiagnosticReport(): Promise<string> {
-    return Promise.resolve(`MacType Control Center diagnostics\ncontrolCenterVersion=0.1.0\ncoreVersion=${fallbackStatus.coreVersion}\n`);
+    return Promise.resolve(`MacType Control Center diagnostics\ncontrolCenterVersion=${appVersion}\ncoreVersion=${fallbackStatus.coreVersion}\n`);
   },
 
   loadDiagnosticLogs(): Promise<ReadonlyArray<string>> {

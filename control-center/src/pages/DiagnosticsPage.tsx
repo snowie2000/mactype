@@ -38,7 +38,7 @@ export function DiagnosticsPage({ status, onReconnect, onRelocate }: Diagnostics
       <section className="section-block" aria-labelledby="components-title">
         <div className="section-heading"><h2 id="components-title">{t("diagnostics.components")}</h2><button aria-busy={operation === "copy"} className="icon-button" disabled={operation !== null} aria-label={t("diagnostics.copy")} onClick={() => void run("copy")} type="button">{operation === "copy" ? <LoaderCircle aria-hidden="true" className="spin" size={17} /> : <Copy aria-hidden="true" size={17} />}</button></div>
         <dl className="detail-list diagnostic-list">
-          <div><dt>Control Center</dt><dd><Check className="success" size={17} /><code>0.1.0</code></dd></div>
+          <div><dt>Control Center</dt><dd><Check className="success" size={17} /><code>{model.appVersion}</code></dd></div>
           <div><dt>{t("diagnostics.core")}</dt><dd><Check className="success" size={17} /><code>{status.coreVersion ?? t("diagnostics.unknown")}</code></dd></div>
         </dl>
       </section>

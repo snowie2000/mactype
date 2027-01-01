@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { InstallationStatus } from "../../app/model";
+import { appVersion } from "../../app/appVersion";
 import { runtime } from "../../app/runtimeAdapter";
 import { useI18n, type I18nValue } from "../../i18n/i18n";
 
@@ -65,6 +66,7 @@ export function useDiagnosticsModel({ status, onReconnect, onRelocate }: Diagnos
   }));
 
   return {
+    appVersion,
     completed,
     error,
     findings,
