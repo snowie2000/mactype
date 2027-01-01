@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { emitGeneratedFiles } from "./generated-output.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const contract = JSON.parse(fs.readFileSync(path.join(root, "shared", "native-preview-contract.json"), "utf8"));
@@ -88,7 +89,4 @@ const outputs = [
   [path.join(root, "preview-helper", "include", "generated_native_preview.h"), cpp],
   [path.join(root, "control-center", "src", "generated", "nativePreview.ts"), ts],
 ];
-for (const [output, content] of outputs) {
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(output, content.replaceAll("\r\n", "\n"), "utf8");
-}
+emitGeneratedFiles(root, outputs);

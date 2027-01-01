@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { emitGeneratedFiles } from "./generated-output.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sparse = JSON.parse(fs.readFileSync(path.join(root, "shared", "settings-schema.json"), "utf8"));
@@ -44,7 +45,4 @@ const outputs = [
   [path.join(root, "control-center", "src-tauri", "src", "generated_settings.rs"), rust],
   [path.join(root, "preview-helper", "include", "generated_settings.h"), cpp],
 ];
-for (const [output, content] of outputs) {
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(output, content);
-}
+emitGeneratedFiles(root, outputs);
