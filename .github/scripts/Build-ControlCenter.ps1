@@ -43,5 +43,6 @@ $applicationOutput = Join-Path $root 'artifacts\application'
 New-Item -ItemType Directory -Path $applicationOutput -Force | Out-Null
 $app = Join-Path $applicationOutput 'MacType Control Center.exe'
 Copy-Item -LiteralPath $compiledApp -Destination $app -Force
+Copy-Item -LiteralPath $helperOutput -Destination $applicationOutput -Force
 
 [pscustomobject]@{ App = $app; PreviewHelper = $helperOutput }
