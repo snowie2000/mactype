@@ -4,7 +4,7 @@ import type { SettingDefinition } from "../../generated/settings";
 import type { I18nValue, MessageKey } from "../../i18n/i18n";
 import { FontSubstitutionEditor } from "./FontSubstitutionEditor";
 import { SchemaSettings } from "./SchemaSettings";
-import { stepSupportsHistory, guidedScaleBySettingId, guidedSettingIdsByStep, guidedStepIds, type GuidedStepId } from "./guidedModel";
+import { stepSupportsHistory, guidedScaleBySettingId, guidedSettingIdsByStep, guidedStepIds, type GuidedScaleId, type GuidedStepId } from "./guidedModel";
 
 interface GuidedSettingsProps {
   activeStep: GuidedStepId;
@@ -42,6 +42,12 @@ interface GuidedSettingsProps {
   t: I18nValue["t"];
   values: Readonly<Record<string, number>>;
 }
+
+const scaleKeys: Record<GuidedScaleId, { low: MessageKey; high: MessageKey }> = {
+  weight: { low: "guided.scale.weight.low", high: "guided.scale.weight.high" },
+  contrast: { low: "guided.scale.contrast.low", high: "guided.scale.contrast.high" },
+  gamma: { low: "guided.scale.gamma.low", high: "guided.scale.gamma.high" },
+};
 
 export function GuidedSettings({
   activeStep,
@@ -90,7 +96,7 @@ export function GuidedSettings({
   const endpointWords = (settingId: string) => {
     const scale = guidedScaleBySettingId[settingId];
     if (!scale) return null;
-    return { low: t(`guided.scale.${scale}.low` as MessageKey), high: t(`guided.scale.${scale}.high` as MessageKey) };
+    return { low: t(scaleKeys[scale].low), high: t(scaleKeys[scale].high) };
   };
   const resetStepToFactory = () => {
     for (const setting of currentSettings) {

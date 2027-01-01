@@ -1,13 +1,40 @@
 import type { EventArea, EventRecord, EventSeverity, EventSource } from "../../app/model";
 import { catalogs, type I18nValue, type Locale, type MessageKey } from "../../i18n/i18n";
 
+const severityKeys: Record<EventSeverity, MessageKey> = {
+  info: "event.severity.info",
+  notice: "event.severity.notice",
+  warning: "event.severity.warning",
+  error: "event.severity.error",
+};
+
+const areaKeys: Record<EventArea, MessageKey> = {
+  service: "event.area.service",
+  setup: "event.area.setup",
+  profile: "event.area.profile",
+  preview: "event.area.preview",
+  injection: "event.area.injection",
+  "control-center": "event.area.control-center",
+  tray: "event.area.tray",
+};
+
+const sourceKeys: Record<EventSource, MessageKey> = {
+  "service-host": "event.source.service-host",
+  "service-setup": "event.source.service-setup",
+  "control-center": "event.source.control-center",
+};
+
+function hasEventKey(locale: Locale, key: string): key is MessageKey {
+  return Object.hasOwn(catalogs[locale], key);
+}
+
 /* Event codes are localised through `event.<code>` keys. A code the catalog
    does not know yet (an older or newer backend) falls back to the code
    itself with its parameters, so nothing is ever hidden. */
 export function eventTitle(t: I18nValue["t"], locale: Locale, event: EventRecord): string {
-  const key = `event.${event.code}` as MessageKey;
+  const key = `event.${event.code}`;
   const eventParams = event.params ?? {};
-  if (key in catalogs[locale]) return t(key, localizedParams(t, locale, event));
+  if (hasEventKey(locale, key)) return t(key, localizedParams(t, locale, event));
   const params = Object.entries(eventParams).map(([name, value]) => `${name}=${value}`).join(" ");
   return params ? `${event.code} (${params})` : event.code;
 }
@@ -18,22 +45,22 @@ function localizedParams(t: I18nValue["t"], locale: Locale, event: EventRecord):
   const params = { ...event.params };
   const vocabulary = { state: "state", reason: "reason", ...(event.code === "helper-broker-failed" ? { code: "reason" } : {}) };
   for (const [name, prefix] of Object.entries(vocabulary)) {
-    const key = `event.${prefix}.${params[name] ?? ""}` as MessageKey;
-    if (params[name] !== undefined && key in catalogs[locale]) params[name] = t(key);
+    const key = `event.${prefix}.${params[name] ?? ""}`;
+    if (params[name] !== undefined && hasEventKey(locale, key)) params[name] = t(key);
   }
   return params;
 }
 
 export function severityLabel(t: I18nValue["t"], severity: EventSeverity): string {
-  return t(`event.severity.${severity}` as MessageKey);
+  return t(severityKeys[severity]);
 }
 
 export function areaLabel(t: I18nValue["t"], area: EventArea): string {
-  return t(`event.area.${area}` as MessageKey);
+  return t(areaKeys[area]);
 }
 
 export function sourceLabel(t: I18nValue["t"], source: EventSource): string {
-  return t(`event.source.${source}` as MessageKey);
+  return t(sourceKeys[source]);
 }
 
 export function eventDate(ts: number, locale: string): string {

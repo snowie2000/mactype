@@ -1,6 +1,5 @@
 import { AlertTriangle, Check, ChevronDown, ChevronUp, ExternalLink, Power, ServerCog } from "lucide-react";
 import { timeText, useOverviewModel } from "../features/overview/useOverviewModel";
-import type { MessageKey } from "../i18n/i18n";
 
 interface OverviewPageProps {
   onOpenService: () => void;
@@ -19,13 +18,13 @@ export function OverviewPage({ onOpenService }: OverviewPageProps) {
       <section className="overview-service-card section-block" data-overview-service data-state={state} aria-labelledby="overview-service-title">
         <div className="overview-service-heading">
           {state === "normal" ? <Check aria-hidden="true" size={22} /> : state === "inactive" ? <Power aria-hidden="true" size={22} /> : <AlertTriangle aria-hidden="true" size={22} />}
-          <h2 id="overview-service-title">{t(`overview.${state}Title` as MessageKey)}</h2>
+          <h2 id="overview-service-title">{model.stateTitle}</h2>
           {state !== "normal" && <button className="button secondary" onClick={onOpenService} type="button"><ServerCog aria-hidden="true" size={17} />{t("nav.execution")}</button>}
         </div>
         <dl className="overview-service-details">
           <div><dt>{t("overview.activeProfile")}</dt><dd><code>{execution?.activeProfile ?? t("overview.unknownProfile")}</code></dd></div>
           <div><dt>{t("overview.executionMode")}</dt><dd>{t(view.serviceSummary.modeKey)}</dd></div>
-          <div><dt>{t("overview.status")}</dt><dd>{t(`overview.${state}` as MessageKey)}</dd></div>
+          <div><dt>{t("overview.status")}</dt><dd>{model.stateText}</dd></div>
           <div><dt>{t("overview.lastApplied")}</dt><dd>{latestApplied ? t("overview.todayAt", { time: timeText(latestApplied.ts, locale) }) : t("overview.noLastApplied")}</dd></div>
         </dl>
       </section>

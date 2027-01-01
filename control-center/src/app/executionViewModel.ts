@@ -116,6 +116,32 @@ export interface ExecutionViewModel {
   canRemoveLegacy: boolean;
 }
 
+const healthKeys: Record<SystemServiceStatus["health"], MessageKey> = {
+  unknown: "execution.health.unknown",
+  initializing: "execution.health.initializing",
+  ready: "execution.health.ready",
+  degraded: "execution.health.degraded",
+  failed: "execution.health.failed",
+};
+
+const installationKeys: Record<SystemServiceStatus["installation"], MessageKey> = {
+  absent: "execution.installation.absent",
+  current: "execution.installation.current",
+  outdated: "execution.installation.outdated",
+  invalid: "execution.installation.invalid",
+  inaccessible: "execution.installation.inaccessible",
+  "delete-pending": "execution.installation.delete-pending",
+};
+
+const runtimeKeys: Record<SystemServiceStatus["runtime"], MessageKey> = {
+  stopped: "execution.serviceState.stopped",
+  "start-pending": "execution.serviceState.start-pending",
+  running: "execution.serviceState.running",
+  "stop-pending": "execution.serviceState.stop-pending",
+  paused: "execution.serviceState.paused",
+  unknown: "execution.serviceState.unknown",
+};
+
 function projectServiceStatusLine(service: SystemServiceStatus): ServiceStatusLine {
   // A stopped service reports no live health. Only a persisted failure or
   // degradation record is worth repeating; anything else would read as a
@@ -126,10 +152,10 @@ function projectServiceStatusLine(service: SystemServiceStatus): ServiceStatusLi
       : service.health === "degraded"
         ? "execution.health.degradedStopped"
         : null
-    : `execution.health.${service.health}` as MessageKey;
+    : healthKeys[service.health];
   return {
-    installationKey: `execution.installation.${service.installation}` as MessageKey,
-    runtimeKey: `execution.serviceState.${service.runtime}` as MessageKey,
+    installationKey: installationKeys[service.installation],
+    runtimeKey: runtimeKeys[service.runtime],
     healthKey,
   };
 }
@@ -241,7 +267,7 @@ function projectServiceSummary(
     statusKey = "execution.serviceState.stopped";
     tone = "neutral";
   } else if (service) {
-    statusKey = `execution.serviceState.${service.runtime}` as MessageKey;
+    statusKey = runtimeKeys[service.runtime];
   }
 
   let notice: ServiceSummaryNotice | null = null;

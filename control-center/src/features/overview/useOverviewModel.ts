@@ -3,10 +3,16 @@ import { projectExecutionView, type ExecutionViewModel } from "../../app/executi
 import { useExecutionStatus } from "../../app/useExecutionStatus";
 import type { EventRecord } from "../../app/model";
 import { runtime } from "../../app/runtimeAdapter";
-import { useI18n } from "../../i18n/i18n";
+import { useI18n, type MessageKey } from "../../i18n/i18n";
 import { eventTitle } from "../events/eventText";
 
 export type OverviewState = ExecutionViewModel["overviewState"];
+
+const stateKeys: Record<OverviewState, { title: MessageKey; status: MessageKey }> = {
+  normal: { title: "overview.normalTitle", status: "overview.normal" },
+  inactive: { title: "overview.inactiveTitle", status: "overview.inactive" },
+  problem: { title: "overview.problemTitle", status: "overview.problem" },
+};
 
 export function timeText(timestamp: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(timestamp));
@@ -70,6 +76,8 @@ export function useOverviewModel() {
     openFolder,
     setExpanded,
     state,
+    stateTitle: t(stateKeys[state].title),
+    stateText: t(stateKeys[state].status),
     t,
     view,
   };
