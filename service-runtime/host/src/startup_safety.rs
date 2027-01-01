@@ -20,34 +20,29 @@ pub struct StartupSafetySnapshot {
 impl StartupSafetySnapshot {
     pub fn validate(&self) -> Result<(), StructuredServiceError> {
         if self.app_init32_enabled || self.app_init64_enabled {
-            return Err(service_error(
+            return Err(StructuredServiceError::new(
                 "appinit-conflict",
                 "enabled AppInit injection conflicts with the open service",
+                None,
             ));
         }
         if !matches!(
             self.legacy_state,
             LegacyServiceRuntimeState::Absent | LegacyServiceRuntimeState::Stopped
         ) {
-            return Err(service_error(
+            return Err(StructuredServiceError::new(
                 "legacy-service-conflict",
                 "the legacy MacType service must be stopped before the open service becomes ready",
+                None,
             ));
         }
         if !self.open_service_image_owned {
-            return Err(service_error(
+            return Err(StructuredServiceError::new(
                 "open-service-ownership-conflict",
                 "the SCM service image is not the fixed active protected runtime",
+                None,
             ));
         }
         Ok(())
-    }
-}
-
-fn service_error(code: &str, message: &str) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: None,
     }
 }

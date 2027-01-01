@@ -17,7 +17,7 @@ impl WindowsStartupSafety {
         let configured_image = manager.service_image(effective_service_name())?;
         let expected_image = format!(r#""{}" --service"#, service_binary.to_string_lossy());
         let current_executable = std::env::current_exe().map_err(|error| {
-            service_error(
+            StructuredServiceError::new(
                 "open-service-identity-unavailable",
                 "the running service executable path could not be read",
                 error.raw_os_error(),
@@ -44,14 +44,14 @@ impl WindowsStartupSafety {
 
 fn same_windows_path(left: &Path, right: &Path) -> Result<bool, StructuredServiceError> {
     let left = std::fs::canonicalize(left).map_err(|error| {
-        service_error(
+        StructuredServiceError::new(
             "open-service-identity-unavailable",
             "the running service path could not be canonicalized",
             error.raw_os_error(),
         )
     })?;
     let right = std::fs::canonicalize(right).map_err(|error| {
-        service_error(
+        StructuredServiceError::new(
             "open-service-identity-unavailable",
             "the expected protected service path could not be canonicalized",
             error.raw_os_error(),
@@ -61,12 +61,4 @@ fn same_windows_path(left: &Path, right: &Path) -> Result<bool, StructuredServic
         .to_string_lossy()
         .replace('/', "\\")
         .eq_ignore_ascii_case(&right.to_string_lossy().replace('/', "\\")))
-}
-
-fn service_error(code: &str, message: &str, win32_error: Option<i32>) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: win32_error.map(|code| code as u32),
-    }
 }

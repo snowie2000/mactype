@@ -1,4 +1,3 @@
-use std::io;
 use std::time::Duration;
 
 use mactype_service_contract::StructuredServiceError;
@@ -68,24 +67,24 @@ impl ProcessEventSource for EtwProcessEventSource {
 
     fn snapshot_pids(&mut self) -> Result<Vec<u32>, StructuredServiceError> {
         running_process_ids().map_err(|error| {
-            os_error(
+            StructuredServiceError::new(
                 "etw-snapshot-failed",
                 "the running process list could not be taken",
-                &error,
+                error.raw_os_error(),
             )
         })
     }
 
     fn next_pid(&mut self, timeout: Duration) -> Result<Option<u32>, StructuredServiceError> {
         let session = self.session.as_ref().ok_or_else(|| {
-            service_error(
+            StructuredServiceError::new(
                 "etw-not-subscribed",
                 "the ETW process observer was not subscribed",
                 None,
             )
         })?;
         if session.dropped_process_ids() {
-            return Err(service_error(
+            return Err(StructuredServiceError::new(
                 ETW_OBSERVER_OVERFLOW_CODE,
                 "the ETW process observer dropped process identifiers while the driver was busy",
                 None,
@@ -94,7 +93,7 @@ impl ProcessEventSource for EtwProcessEventSource {
         match session.next_process_id(timeout) {
             ProcessStartEvent::Started(pid) => Ok(Some(pid)),
             ProcessStartEvent::Idle => Ok(None),
-            ProcessStartEvent::Ended => Err(service_error(
+            ProcessStartEvent::Ended => Err(StructuredServiceError::new(
                 ETW_OBSERVER_STOPPED_CODE,
                 "the ETW process observer stopped delivering events",
                 None,
@@ -105,22 +104,10 @@ impl ProcessEventSource for EtwProcessEventSource {
 
 fn open_session(session_name: &str) -> Result<ProcessStartTrace, StructuredServiceError> {
     ProcessStartTrace::start(session_name).map_err(|error| {
-        os_error(
+        StructuredServiceError::new(
             "etw-session-unavailable",
             "a real-time process trace session could not be started",
-            &error,
+            error.raw_os_error(),
         )
     })
-}
-
-fn os_error(code: &str, message: &str, error: &io::Error) -> StructuredServiceError {
-    service_error(code, message, error.raw_os_error().map(|code| code as u32))
-}
-
-fn service_error(code: &str, message: &str, win32_error: Option<u32>) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error,
-    }
 }

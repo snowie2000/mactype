@@ -11,7 +11,7 @@ const APPINIT_DLLS_VALUE: &str = "AppInit_DLLs";
 pub(super) fn mactype_enabled(view: RegistryView) -> Result<bool, StructuredServiceError> {
     let key = RegistryKey::open(RegistryRoot::LocalMachine, APPINIT_KEY, view)
         .map_err(|error| {
-            service_error(
+            StructuredServiceError::new(
                 "appinit-inspection-failed",
                 "an AppInit registry view could not be opened",
                 registry_status(&error),
@@ -20,7 +20,7 @@ pub(super) fn mactype_enabled(view: RegistryView) -> Result<bool, StructuredServ
         .ok_or_else(|| {
             // The Windows key always exists; its absence is reported the way
             // the raw open reported it.
-            service_error(
+            StructuredServiceError::new(
                 "appinit-inspection-failed",
                 "an AppInit registry view could not be opened",
                 Some(ERROR_FILE_NOT_FOUND as i32),
@@ -31,7 +31,7 @@ pub(super) fn mactype_enabled(view: RegistryView) -> Result<bool, StructuredServ
     }
     let value = read_dlls(&key)?;
     appinit_mactype_conflict(true, value.as_deref()).map_err(|_| {
-        service_error(
+        StructuredServiceError::new(
             "appinit-inspection-failed",
             "the enabled AppInit_DLLs value is malformed",
             None,
@@ -41,7 +41,7 @@ pub(super) fn mactype_enabled(view: RegistryView) -> Result<bool, StructuredServ
 
 fn read_enabled(key: &RegistryKey) -> Result<bool, StructuredServiceError> {
     let value = key.read_dword(APPINIT_ENABLED_VALUE).map_err(|error| {
-        service_error(
+        StructuredServiceError::new(
             "appinit-inspection-failed",
             "the AppInit enable flag could not be read as a DWORD",
             registry_status(&error),
@@ -52,7 +52,7 @@ fn read_enabled(key: &RegistryKey) -> Result<bool, StructuredServiceError> {
 
 fn read_dlls(key: &RegistryKey) -> Result<Option<Vec<u16>>, StructuredServiceError> {
     key.read_string_units(APPINIT_DLLS_VALUE).map_err(|error| {
-        service_error(
+        StructuredServiceError::new(
             "appinit-inspection-failed",
             "the enabled AppInit_DLLs value type or size is invalid",
             registry_status(&error),
@@ -65,12 +65,4 @@ fn read_dlls(key: &RegistryKey) -> Result<Option<Vec<u16>>, StructuredServiceErr
 /// had the wrong type or size, which is the status the raw query reported.
 fn registry_status(error: &io::Error) -> Option<i32> {
     Some(error.raw_os_error().unwrap_or(ERROR_SUCCESS as i32))
-}
-
-fn service_error(code: &str, message: &str, win32_error: Option<i32>) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: win32_error.map(|code| code as u32),
-    }
 }

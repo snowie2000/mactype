@@ -125,21 +125,14 @@ pub trait InjectionBroker {
         architecture: ProcessArchitecture,
     ) -> Result<(), StructuredServiceError> {
         let _ = architecture;
-        Err(service_error(
+        Err(StructuredServiceError::new(
             "injector-readiness-unverified",
             "the injection broker did not verify a protected helper",
+            None,
         ))
     }
 
     fn inject(&self, request: &InjectionRequest) -> BrokerResult;
-}
-
-fn service_error(code: &str, message: &str) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: None,
-    }
 }
 
 pub fn subscribe_process_creation(

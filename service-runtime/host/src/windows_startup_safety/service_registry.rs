@@ -1,5 +1,3 @@
-use std::io;
-
 use mactype_service_contract::{LEGACY_SERVICE_NAME, StructuredServiceError};
 use mactype_service_platform::{
     ServiceAccess, ServiceControlManager, ServiceHandle, ServiceManagerAccess, ServiceState,
@@ -15,10 +13,10 @@ impl ServiceManager {
         ServiceControlManager::connect(ServiceManagerAccess::Connect)
             .map(Self)
             .map_err(|error| {
-                os_error(
+                StructuredServiceError::new(
                     "scm-inspection-unavailable",
                     "the Service Control Manager could not be opened for inspection",
-                    &error,
+                    error.raw_os_error(),
                 )
             })
     }
@@ -26,14 +24,14 @@ impl ServiceManager {
     pub(super) fn service_image(&self, name: &str) -> Result<String, StructuredServiceError> {
         let service = self.open_service(name, ServiceAccess::QueryConfig)?;
         let config = service.config().map_err(|error| {
-            os_error(
+            StructuredServiceError::new(
                 "open-service-config-unavailable",
                 "the open service ImagePath could not be read",
-                &error,
+                error.raw_os_error(),
             )
         })?;
         if config.image_path.is_empty() {
-            return Err(service_error(
+            return Err(StructuredServiceError::new(
                 "open-service-config-invalid",
                 "the open service ImagePath is empty or invalid",
                 None,
@@ -47,18 +45,18 @@ impl ServiceManager {
             Ok(Some(service)) => service,
             Ok(None) => return Ok(LegacyServiceRuntimeState::Absent),
             Err(error) => {
-                return Err(os_error(
+                return Err(StructuredServiceError::new(
                     "legacy-service-inspection-failed",
                     "the legacy service state could not be inspected",
-                    &error,
+                    error.raw_os_error(),
                 ));
             }
         };
         let status = service.status().map_err(|error| {
-            os_error(
+            StructuredServiceError::new(
                 "legacy-service-inspection-failed",
                 "the legacy service state could not be read",
-                &error,
+                error.raw_os_error(),
             )
         })?;
         Ok(match status.state {
@@ -78,25 +76,16 @@ impl ServiceManager {
         const MESSAGE: &str = "the fixed open service registration could not be opened";
         match self.0.open(name, access) {
             Ok(Some(service)) => Ok(service),
-            Ok(None) => Err(service_error(
+            Ok(None) => Err(StructuredServiceError::new(
                 CODE,
                 MESSAGE,
                 Some(ERROR_SERVICE_DOES_NOT_EXIST as i32),
             )),
-            Err(error) => Err(os_error(CODE, MESSAGE, &error)),
+            Err(error) => Err(StructuredServiceError::new(
+                CODE,
+                MESSAGE,
+                error.raw_os_error(),
+            )),
         }
-    }
-}
-
-/// A structured error carrying the Win32 code of the platform failure.
-fn os_error(code: &str, message: &str, error: &io::Error) -> StructuredServiceError {
-    service_error(code, message, error.raw_os_error())
-}
-
-fn service_error(code: &str, message: &str, win32_error: Option<i32>) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: win32_error.map(|code| code as u32),
     }
 }

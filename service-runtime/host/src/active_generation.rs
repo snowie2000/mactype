@@ -34,13 +34,13 @@ pub(crate) fn resolve(
     reject_reparse(pointer_path)?;
     let bytes = read_bounded_regular_file(pointer_path, MAX_POINTER_BYTES).map_err(|error| {
         if error.kind() == std::io::ErrorKind::InvalidData {
-            service_error(
+            StructuredServiceError::new(
                 "active-runtime-invalid",
                 "the protected active runtime pointer is not a bounded regular file",
                 error.raw_os_error(),
             )
         } else {
-            service_error(
+            StructuredServiceError::new(
                 "active-runtime-unavailable",
                 "the protected active runtime pointer could not be read",
                 error.raw_os_error(),
@@ -48,7 +48,7 @@ pub(crate) fn resolve(
         }
     })?;
     let pointer = RuntimeGenerationPointer::parse(&bytes).map_err(|_| {
-        service_error(
+        StructuredServiceError::new(
             "active-runtime-invalid",
             "the protected active runtime pointer has an unsupported value",
             None,
@@ -56,7 +56,7 @@ pub(crate) fn resolve(
     })?;
     let version = pointer.version().to_owned();
     if !valid_runtime_version_component(&version) {
-        return Err(service_error(
+        return Err(StructuredServiceError::new(
             "active-runtime-invalid",
             "the protected active runtime pointer has an unsupported value",
             None,
@@ -66,7 +66,7 @@ pub(crate) fn resolve(
     let root = paths.runtime_versions().join(&version);
     reject_reparse(&root)?;
     if !root.is_dir() {
-        return Err(service_error(
+        return Err(StructuredServiceError::new(
             "active-runtime-unavailable",
             "the protected active runtime generation is missing",
             None,
@@ -82,27 +82,19 @@ pub(crate) fn resolve(
 
 pub(crate) fn reject_reparse(path: &Path) -> Result<(), StructuredServiceError> {
     if has_reparse_ancestor(path).map_err(|error| {
-        service_error(
+        StructuredServiceError::new(
             "active-runtime-inaccessible",
             "the protected runtime path could not be inspected",
             error.raw_os_error(),
         )
     })? {
-        return Err(service_error(
+        return Err(StructuredServiceError::new(
             "active-runtime-reparse",
             "reparse points are forbidden in the protected runtime path",
             None,
         ));
     }
     Ok(())
-}
-
-fn service_error(code: &str, message: &str, win32_error: Option<i32>) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: win32_error.map(|code| code as u32),
-    }
 }
 
 #[cfg(test)]

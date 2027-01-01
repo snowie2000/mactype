@@ -54,17 +54,17 @@ impl ProtectedRuntimeAssets {
             };
             let bytes = read_bounded_regular_file(&file, maximum_bytes as u64).map_err(|error| {
                 match error.kind() {
-                    std::io::ErrorKind::NotFound => service_error(
+                    std::io::ErrorKind::NotFound => StructuredServiceError::new(
                         "runtime-component-missing",
                         "a required protected runtime component is missing",
                         error.raw_os_error(),
                     ),
-                    std::io::ErrorKind::InvalidData => service_error(
+                    std::io::ErrorKind::InvalidData => StructuredServiceError::new(
                         "runtime-component-invalid",
                         "a required protected runtime component is not a bounded regular non-empty file",
                         error.raw_os_error(),
                     ),
-                    _ => service_error(
+                    _ => StructuredServiceError::new(
                         "runtime-component-inaccessible",
                         "a required protected runtime component could not be read",
                         error.raw_os_error(),
@@ -76,7 +76,7 @@ impl ProtectedRuntimeAssets {
             }
         }
         let generation_id = runtime_generation_id(&immutable_files).map_err(|_| {
-            service_error(
+            StructuredServiceError::new(
                 "runtime-generation-invalid",
                 "the protected runtime generation identity could not be calculated",
                 None,
@@ -111,7 +111,7 @@ impl ProtectedRuntimeAssets {
 pub(crate) fn validate_runtime_file_set(root: &Path) -> Result<(), StructuredServiceError> {
     let names = fs::read_dir(root)
         .map_err(|error| {
-            service_error(
+            StructuredServiceError::new(
                 "runtime-file-set-invalid",
                 "the protected runtime file set could not be enumerated",
                 error.raw_os_error(),
@@ -119,7 +119,7 @@ pub(crate) fn validate_runtime_file_set(root: &Path) -> Result<(), StructuredSer
         })?
         .map(|entry| {
             let entry = entry.map_err(|error| {
-                service_error(
+                StructuredServiceError::new(
                     "runtime-file-set-invalid",
                     "the protected runtime file set could not be enumerated",
                     error.raw_os_error(),
@@ -141,7 +141,7 @@ fn validate_runtime_file_names(
     {
         count += 1;
         actual.insert(name?.into_string().map_err(|_| {
-            service_error(
+            StructuredServiceError::new(
                 "runtime-file-set-invalid",
                 "the protected runtime contains a non-Unicode file name",
                 None,
@@ -156,7 +156,7 @@ fn validate_runtime_file_names(
             .filter(|name| **name != "MacType.ini")
             .all(|name| actual.contains(*name))
     {
-        return Err(service_error(
+        return Err(StructuredServiceError::new(
             RUNTIME_PROFILE_ABSENT_CODE,
             "the protected runtime has no generated profile, so the service stays stopped until setup publishes one",
             None,
@@ -169,21 +169,13 @@ fn validate_runtime_file_names(
             .iter()
             .any(|name| !actual.contains(*name))
     {
-        return Err(service_error(
+        return Err(StructuredServiceError::new(
             "runtime-file-set-invalid",
             "the protected runtime must contain exactly the fixed service, helpers, DLLs, and generated profile",
             None,
         ));
     }
     Ok(())
-}
-
-fn service_error(code: &str, message: &str, win32_error: Option<i32>) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: win32_error.map(|code| code as u32),
-    }
 }
 
 #[cfg(test)]

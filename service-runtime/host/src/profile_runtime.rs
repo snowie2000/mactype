@@ -86,9 +86,10 @@ impl ProtectedProfileInitializer {
         if runtime_bytes != verified_profile.bytes
             || GenerationId::from_profile_bytes(&runtime_bytes) != verified_profile.generation
         {
-            return Err(service_error(
+            return Err(StructuredServiceError::new(
                 "runtime-profile-mismatch",
                 "the DLL-adjacent generated MacType.ini does not match the active profile",
+                None,
             ));
         }
 
@@ -109,26 +110,30 @@ impl ProtectedProfileInitializer {
         let pointer_bytes =
             read_bounded_regular_file(active_profile, MAX_POINTER_BYTES).map_err(|error| {
                 if error.kind() == io::ErrorKind::NotFound {
-                    service_error(
+                    StructuredServiceError::new(
                         ACTIVE_PROFILE_ABSENT_CODE,
                         "no profile has been published yet, so the service stays stopped until setup publishes one",
+                        None,
                     )
                 } else if error.kind() == io::ErrorKind::InvalidData {
-                    service_error(
+                    StructuredServiceError::new(
                         "active-profile-invalid",
                         "the protected active profile pointer is not a bounded regular file",
+                        None,
                     )
                 } else {
-                    service_error(
+                    StructuredServiceError::new(
                         "active-profile-unavailable",
                         "the protected active profile pointer could not be read",
+                        None,
                     )
                 }
             })?;
         let pointer: GenerationPointer = serde_json::from_slice(&pointer_bytes).map_err(|_| {
-            service_error(
+            StructuredServiceError::new(
                 "active-profile-invalid",
                 "the protected active profile pointer is invalid",
+                None,
             )
         })?;
 
@@ -158,15 +163,17 @@ impl ProtectedProfileInitializer {
                 },
             )
             .map_err(|_| {
-                service_error(
+                StructuredServiceError::new(
                     "active-profile-invalid",
                     "the protected profile is not a valid INI",
+                    None,
                 )
             })?;
         if &calculated != pointer.generation() {
-            return Err(service_error(
+            return Err(StructuredServiceError::new(
                 "active-profile-tampered",
                 "the protected profile digest does not match its generation",
+                None,
             ));
         }
         Ok(VerifiedProfile {
@@ -220,23 +227,26 @@ fn read_bounded_activation_receipt(path: &Path) -> Result<Vec<u8>, StructuredSer
     }
     read_bounded_regular_file(path, MAX_RUNTIME_ACTIVATION_RECEIPT_BYTES).map_err(|error| {
         if error.kind() == io::ErrorKind::InvalidData {
-            service_error(
+            StructuredServiceError::new(
                 "activation-recovery-required",
                 "the runtime activation receipt is not a bounded regular file",
+                None,
             )
         } else {
-            service_error(
+            StructuredServiceError::new(
                 "activation-recovery-required",
                 "the runtime activation receipt could not be read",
+                None,
             )
         }
     })
 }
 
 fn activation_recovery_required() -> StructuredServiceError {
-    service_error(
+    StructuredServiceError::new(
         "activation-recovery-required",
         "a protected activation journal requires setup recovery before start unless it durably commits and exactly owns the active runtime candidate",
+        None,
     )
 }
 
@@ -244,14 +254,16 @@ fn read_bounded_runtime_profile(path: &Path) -> Result<Vec<u8>, StructuredServic
     active_generation::reject_reparse(path)?;
     read_bounded_regular_file(path, MAX_PROFILE_BYTES as u64).map_err(|error| {
         if error.kind() == io::ErrorKind::InvalidData {
-            service_error(
+            StructuredServiceError::new(
                 "runtime-profile-invalid",
                 "the DLL-adjacent generated MacType.ini is not a bounded regular file",
+                None,
             )
         } else {
-            service_error(
+            StructuredServiceError::new(
                 "runtime-profile-unavailable",
                 "the DLL-adjacent generated MacType.ini could not be read",
+                None,
             )
         }
     })
@@ -266,34 +278,28 @@ fn read_bounded_protected_file(
     reject_reparse(path)?;
     read_bounded_regular_file(path, maximum_bytes).map_err(|error| {
         if error.kind() == io::ErrorKind::InvalidData {
-            service_error(invalid.0, invalid.1)
+            StructuredServiceError::new(invalid.0, invalid.1, None)
         } else {
-            service_error(unavailable.0, unavailable.1)
+            StructuredServiceError::new(unavailable.0, unavailable.1, None)
         }
     })
 }
 
 fn reject_reparse(path: &Path) -> Result<(), StructuredServiceError> {
     if has_reparse_ancestor(path).map_err(|_| {
-        service_error(
+        StructuredServiceError::new(
             "active-profile-inaccessible",
             "the protected profile path could not be inspected",
+            None,
         )
     })? {
-        return Err(service_error(
+        return Err(StructuredServiceError::new(
             "active-profile-reparse",
             "reparse points are forbidden in the protected profile path",
+            None,
         ));
     }
     Ok(())
-}
-
-fn service_error(code: &str, message: &str) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: None,
-    }
 }
 
 #[cfg(test)]

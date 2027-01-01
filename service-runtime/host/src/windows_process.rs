@@ -1,5 +1,3 @@
-use std::io;
-
 use mactype_service_contract::StructuredServiceError;
 use mactype_service_platform::{MachineKind, Process, ProcessAccess, process_session_id};
 use windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER;
@@ -21,7 +19,7 @@ impl WindowsProcessInspector {
 impl ProcessInspector for WindowsProcessInspector {
     fn inspect(&self, pid: u32) -> Result<InspectedProcess, StructuredServiceError> {
         if pid == 0 {
-            return Err(service_error(
+            return Err(StructuredServiceError::new(
                 "process-identity-invalid",
                 "process ID zero cannot be inspected",
                 None,
@@ -29,24 +27,24 @@ impl ProcessInspector for WindowsProcessInspector {
         }
         let process = open_for_identity(pid)?;
         let creation_time = process.creation_time().map_err(|error| {
-            os_error(
+            StructuredServiceError::new(
                 "process-creation-time-unavailable",
                 "the observed process creation time could not be read",
-                &error,
+                error.raw_os_error(),
             )
         })?;
         let session_id = process_session_id(pid).map_err(|error| {
-            os_error(
+            StructuredServiceError::new(
                 "process-session-unavailable",
                 "the observed process session could not be read",
-                &error,
+                error.raw_os_error(),
             )
         })?;
         let machine = process.machine().map_err(|error| {
-            os_error(
+            StructuredServiceError::new(
                 "process-architecture-unavailable",
                 "the observed process architecture could not be read",
-                &error,
+                error.raw_os_error(),
             )
         })?;
         let architecture = classify_process_architecture(machine.process, machine.native)?;
@@ -140,10 +138,10 @@ fn probe_windows_target_liveness(identity: &ProcessIdentity) -> TargetLiveness {
 
 fn open_for_identity(pid: u32) -> Result<Process, StructuredServiceError> {
     Process::open(pid, ProcessAccess::QueryLimited).map_err(|error| {
-        os_error(
+        StructuredServiceError::new(
             "process-protected-or-inaccessible",
             "the observed process cannot be opened for identity verification",
-            &error,
+            error.raw_os_error(),
         )
     })
 }
@@ -166,24 +164,11 @@ fn classify_process_architecture(
         (MachineKind::Amd64, _) | (MachineKind::Unknown, MachineKind::Amd64) => {
             Ok(ProcessArchitecture::X64)
         }
-        _ => Err(service_error(
+        _ => Err(StructuredServiceError::new(
             "process-architecture-unsupported",
             "the observed process architecture has no compatible helper",
             None,
         )),
-    }
-}
-
-/// A structured error carrying the Win32 code of the platform failure.
-fn os_error(code: &str, message: &str, error: &io::Error) -> StructuredServiceError {
-    service_error(code, message, error.raw_os_error())
-}
-
-fn service_error(code: &str, message: &str, win32_error: Option<i32>) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error: win32_error.map(|code| code as u32),
     }
 }
 

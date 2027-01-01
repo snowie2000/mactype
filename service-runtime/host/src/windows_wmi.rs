@@ -27,10 +27,10 @@ pub struct WmiProcessEventSource {
 impl WmiProcessEventSource {
     pub fn connect() -> Result<Self, StructuredServiceError> {
         let apartment = ComApartment::initialize(ComThreading::Multi).map_err(|hresult| {
-            service_error(
+            StructuredServiceError::new(
                 "com-initialization-failed",
                 "COM could not be initialized for the WMI observer",
-                Some(hresult as u32),
+                Some(hresult),
             )
         })?;
         WmiConnection::initialize_security().map_err(|error| {
@@ -137,7 +137,7 @@ impl ProcessEventSource for WmiProcessEventSource {
 
     fn next_pid(&mut self, timeout: Duration) -> Result<Option<u32>, StructuredServiceError> {
         let enumerator = self.enumerator.as_ref().ok_or_else(|| {
-            service_error(
+            StructuredServiceError::new(
                 "wmi-not-subscribed",
                 "the WMI process observer was not subscribed",
                 None,
@@ -159,7 +159,7 @@ impl ProcessEventSource for WmiProcessEventSource {
             Some(ProcessEventKind::IntrinsicCreation) => {
                 extract_intrinsic_process_id(&event).map(Some)
             }
-            None => Err(service_error(
+            None => Err(StructuredServiceError::new(
                 "wmi-not-subscribed",
                 "the WMI process observer has no event shape",
                 None,
@@ -171,7 +171,7 @@ impl ProcessEventSource for WmiProcessEventSource {
 fn extract_process_id(event: &WmiObject) -> Result<u32, StructuredServiceError> {
     let pid = extract_process_id_property(event)?;
     if pid == 0 {
-        return Err(service_error(
+        return Err(StructuredServiceError::new(
             "wmi-event-invalid",
             "the WMI process event ProcessID is zero",
             None,
@@ -193,7 +193,7 @@ fn extract_intrinsic_process_id(event: &WmiObject) -> Result<u32, StructuredServ
     })?;
     let pid = extract_process_id_property(&target)?;
     if pid == 0 {
-        return Err(service_error(
+        return Err(StructuredServiceError::new(
             "wmi-event-invalid",
             "the fallback WMI process event ProcessID is zero",
             None,
@@ -220,13 +220,5 @@ fn extract_process_id_property(target: &WmiObject) -> Result<u32, StructuredServ
 }
 
 fn wmi_error(code: &str, message: &str, error: WmiError) -> StructuredServiceError {
-    service_error(code, message, Some(error.hresult as u32))
-}
-
-fn service_error(code: &str, message: &str, win32_error: Option<u32>) -> StructuredServiceError {
-    StructuredServiceError {
-        code: code.to_owned(),
-        message: message.to_owned(),
-        win32_error,
-    }
+    StructuredServiceError::new(code, message, Some(error.hresult))
 }

@@ -225,6 +225,16 @@ pub struct StructuredServiceError {
     pub win32_error: Option<u32>,
 }
 
+impl StructuredServiceError {
+    pub fn new(code: &str, message: &str, win32_error: Option<i32>) -> Self {
+        Self {
+            code: code.to_owned(),
+            message: message.to_owned(),
+            win32_error: win32_error.map(|code| code as u32),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct HealthReport {
