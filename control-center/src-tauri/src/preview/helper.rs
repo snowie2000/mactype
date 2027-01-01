@@ -23,6 +23,7 @@ const DIAGNOSTIC_LIMIT: usize = 100;
 const PREVIEW_CORE: &str = "MacType.dll";
 
 fn helper_path() -> Result<PathBuf, String> {
+    #[cfg(any(debug_assertions, feature = "ci-smoke"))]
     if let Some(explicit) = env::var_os("MACTYPE_PREVIEW_HELPER") {
         let path = PathBuf::from(explicit);
         if path.is_file() {
@@ -36,6 +37,7 @@ fn helper_path() -> Result<PathBuf, String> {
             return Ok(installed);
         }
     }
+    #[cfg(debug_assertions)]
     for ancestor in executable.ancestors() {
         for relative in [
             Path::new("build/preview-helper/Release/mactype-preview32.exe"),
@@ -47,10 +49,7 @@ fn helper_path() -> Result<PathBuf, String> {
             }
         }
     }
-    Err(
-        "mactype-preview32.exe was not found beside the app or in a development build directory"
-            .to_owned(),
-    )
+    Err("mactype-preview32.exe was not found beside the app".to_owned())
 }
 
 type EventCallback = Box<dyn Fn(Frame) + Send + 'static>;
@@ -508,6 +507,49 @@ impl Drop for PreviewManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_helper_search_is_local_outside_development() {
+        use std::fs;
+        const HELPER: &str = "mactype-preview32.exe";
+        let exe = env::current_exe().unwrap();
+        if exe.file_name().unwrap() == "helper-search-test.exe" {
+            let app = exe.parent().unwrap();
+            let root = app.parent().unwrap();
+            let explicit = root.join("override.exe");
+            let built = root.join("build/preview-helper/Release").join(HELPER);
+            let adjacent = app.join(HELPER);
+            fs::create_dir_all(built.parent().unwrap()).unwrap();
+            fs::write(&built, []).unwrap();
+            if cfg!(debug_assertions) {
+                assert_eq!(helper_path().unwrap(), built);
+            } else {
+                assert!(helper_path().is_err(), "release selected a build directory");
+            }
+            fs::write(&adjacent, []).unwrap();
+            fs::write(&explicit, []).unwrap();
+            let expected = if cfg!(any(debug_assertions, feature = "ci-smoke")) {
+                explicit
+            } else {
+                adjacent
+            };
+            assert_eq!(helper_path().unwrap(), expected);
+            return;
+        }
+        let root = env::temp_dir().join(format!("mactype-helper-search-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let app = root.join("app");
+        fs::create_dir(&app).unwrap();
+        let test = app.join("helper-search-test.exe");
+        fs::copy(exe, &test).unwrap();
+        let result = Command::new(test)
+            .arg("--exact")
+            .arg(thread::current().name().unwrap())
+            .env("MACTYPE_PREVIEW_HELPER", root.join("override.exe"))
+            .status();
+        fs::remove_dir_all(root).unwrap();
+        assert!(result.unwrap().success());
+    }
 
     fn metadata(json: &[u8]) -> HelloMetadata {
         serde_json::from_slice(json).unwrap()
