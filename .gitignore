@@ -2,6 +2,8 @@
 .vscode/
 deps/
 lib/
+!tools/service-characterization/lib/
+!tools/service-characterization/lib/**
 Debug*/
 Rel*/
 x64/
