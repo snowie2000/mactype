@@ -76,7 +76,7 @@ pub(super) fn read_persisted_health(service_root: &Path) -> Result<HealthReport,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, io};
+    use std::io;
 
     struct OneMessageThenBrokenPipe {
         message: Option<Vec<u8>>,
