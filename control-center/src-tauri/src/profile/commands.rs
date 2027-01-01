@@ -279,7 +279,7 @@ pub(super) fn reveal_profile_file(state: &ProfileState) -> Result<String, String
 
 #[cfg(windows)]
 fn reveal_file(path: &Path) -> Result<(), String> {
-    std::process::Command::new("explorer.exe")
+    std::process::Command::new(crate::windows_shell::explorer_path()?)
         .arg("/select,")
         .arg(path)
         .spawn()

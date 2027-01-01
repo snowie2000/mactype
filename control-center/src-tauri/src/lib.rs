@@ -12,6 +12,8 @@ mod preview;
 mod profile;
 mod service_contract;
 mod single_instance;
+#[cfg(windows)]
+mod windows_shell;
 
 use std::{env, path::PathBuf};
 

@@ -115,10 +115,12 @@ pub(crate) fn open_log_folder() -> Result<String, String> {
     let directory = log_root()?;
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     #[cfg(windows)]
-    Command::new("explorer.exe")
-        .arg(&directory)
-        .spawn()
-        .map_err(|error| error.to_string())?;
+    {
+        Command::new(crate::windows_shell::explorer_path()?)
+            .arg(&directory)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
     #[cfg(not(windows))]
     return Err("opening the log folder is supported only on Windows".to_owned());
     Ok(directory.to_string_lossy().into_owned())

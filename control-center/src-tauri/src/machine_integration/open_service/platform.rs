@@ -220,11 +220,7 @@ pub(super) fn reveal_system_service() -> Result<(), String> {
     if !metadata.is_file() {
         return Err("the protected system service binary is missing".to_owned());
     }
-    let explorer = known_folder(KnownFolder::Windows)?.join("explorer.exe");
-    reject_reparse_chain(&explorer)?;
-    if !explorer.is_file() {
-        return Err("the fixed Windows Explorer executable is unavailable".to_owned());
-    }
+    let explorer = crate::windows_shell::explorer_path()?;
     let mut selection = OsString::from("/select,");
     selection.push(&binary);
     Command::new(explorer)
