@@ -15,7 +15,8 @@ use mactype_service_contract::{
 use mactype_service_host::{
     ACTIVE_PROFILE_ABSENT_CODE, CompositeHealthPublisher, FileHealthPublisher, HealthPublisher,
     InitializedRuntime, RUNTIME_PROFILE_ABSENT_CODE, RuntimeDriver, RuntimeHealthReporter,
-    RuntimeInitializer, ScmState, ServiceRuntime, ServiceStatus, StatusReporter, StopSignal,
+    RuntimeInitializer, ScmState, ServiceRuntime, ServiceStatus, StartupError, StatusReporter,
+    StopSignal,
 };
 
 const PROFILE: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -25,7 +26,7 @@ use recorder_support::Recorder;
 struct ReadyInitializer;
 
 impl RuntimeInitializer for ReadyInitializer {
-    fn initialize(&self) -> Result<InitializedRuntime, StructuredServiceError> {
+    fn initialize(&self) -> Result<InitializedRuntime, StartupError> {
         Ok(InitializedRuntime::ready(
             Some(PROFILE.to_owned()),
             ReadinessReport::ready(),
@@ -130,17 +131,11 @@ fn terminal_health_publish_failure_does_not_fail_graceful_stop() {
     assert!(!events.contains(&"health:Failed".to_owned()));
 }
 
-struct ErrorInitializer {
-    code: &'static str,
-}
+struct ErrorInitializer(StartupError);
 
 impl RuntimeInitializer for ErrorInitializer {
-    fn initialize(&self) -> Result<InitializedRuntime, StructuredServiceError> {
-        Err(StructuredServiceError {
-            code: self.code.to_owned(),
-            message: "runtime initialization failed".to_owned(),
-            win32_error: None,
-        })
+    fn initialize(&self) -> Result<InitializedRuntime, StartupError> {
+        Err(self.0.clone())
     }
 }
 
@@ -153,7 +148,11 @@ fn absent_profile_states_end_the_start_with_a_clean_stop() {
             .run(
                 &recorder,
                 &recorder,
-                &ErrorInitializer { code },
+                &ErrorInitializer(StartupError::Stopped(StructuredServiceError::new(
+                    code,
+                    "runtime initialization failed",
+                    None,
+                ))),
                 &ImmediateStop,
             )
             .unwrap();
@@ -225,9 +224,11 @@ fn invalid_runtime_file_set_still_fails_the_start() {
             .run(
                 &recorder,
                 &recorder,
-                &ErrorInitializer {
-                    code: "runtime-file-set-invalid",
-                },
+                &ErrorInitializer(StartupError::Failed(StructuredServiceError::new(
+                    "runtime-file-set-invalid",
+                    "runtime initialization failed",
+                    None,
+                ))),
                 &ImmediateStop,
             )
             .is_err()
@@ -285,9 +286,11 @@ fn initialization_failure_never_reports_running_or_ready() {
             .run(
                 &recorder,
                 &recorder,
-                &ErrorInitializer {
-                    code: "profile-invalid",
-                },
+                &ErrorInitializer(StartupError::Failed(StructuredServiceError::new(
+                    "profile-invalid",
+                    "runtime initialization failed",
+                    None,
+                ))),
                 &ImmediateStop,
             )
             .is_err()
@@ -389,7 +392,7 @@ fn every_lifecycle_reporter_fault_attempts_failed_health_and_stopped_with_error(
 fn incomplete_required_readiness_is_reported_as_failed_before_exit() {
     struct IncompleteInitializer;
     impl RuntimeInitializer for IncompleteInitializer {
-        fn initialize(&self) -> Result<InitializedRuntime, StructuredServiceError> {
+        fn initialize(&self) -> Result<InitializedRuntime, StartupError> {
             Ok(InitializedRuntime::ready(
                 Some(PROFILE.to_owned()),
                 ReadinessReport {
@@ -538,7 +541,7 @@ struct FailingDriverInitializer {
 }
 
 impl RuntimeInitializer for FailingDriverInitializer {
-    fn initialize(&self) -> Result<InitializedRuntime, StructuredServiceError> {
+    fn initialize(&self) -> Result<InitializedRuntime, StartupError> {
         Ok(InitializedRuntime::driven(
             Some(PROFILE.to_owned()),
             ReadinessReport::ready(),
@@ -658,7 +661,7 @@ fn driven_graceful_stop_replaces_degraded_with_terminal_unknown_before_scm_stopp
         ran: Arc<AtomicBool>,
     }
     impl RuntimeInitializer for DrivenInitializer {
-        fn initialize(&self) -> Result<InitializedRuntime, StructuredServiceError> {
+        fn initialize(&self) -> Result<InitializedRuntime, StartupError> {
             Ok(InitializedRuntime::driven(
                 Some(PROFILE.to_owned()),
                 ReadinessReport::ready(),

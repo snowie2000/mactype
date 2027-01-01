@@ -12,7 +12,7 @@ use mactype_service_contract::{
 
 use crate::{
     BrokerDisposition, BrokerResult, HostEvent, HostEventSink, InjectionBroker, InjectionRequest,
-    ProcessIdentity, ProcessInspector, ProcessTargetDecision, ProcessTargetValidator,
+    ProcessIdentity, ProcessInspector, ProcessTargetDecision, ProcessTargetValidator, SessionEvent,
     TargetLiveness,
 };
 
@@ -399,7 +399,13 @@ impl<'a> InjectionOrchestrator<'a> {
             self.deferred_order.clear();
             return;
         }
-        if matches!(change.event_type, 2 | 4 | 6 | 11) {
+        if matches!(
+            change.event_type,
+            SessionEvent::ConsoleDisconnect
+                | SessionEvent::RemoteDisconnect
+                | SessionEvent::Logoff
+                | SessionEvent::Terminate
+        ) {
             self.processed
                 .retain(|_, record| record.identity.session_id != change.session_id);
             self.process_order

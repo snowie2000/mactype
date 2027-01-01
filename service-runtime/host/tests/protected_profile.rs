@@ -8,10 +8,24 @@ use mactype_service_contract::{
 };
 use mactype_service_host::{
     ACTIVE_PROFILE_ABSENT_CODE, ProtectedProfileInitializer, RUNTIME_PROFILE_ABSENT_CODE,
-    RuntimeInitializer,
+    RuntimeInitializer, StartupError,
 };
 
 use protected_tree_support::ProtectedTree;
+
+fn failed(error: StartupError) -> mactype_service_contract::StructuredServiceError {
+    match error {
+        StartupError::Failed(error) => error,
+        StartupError::Stopped(error) => panic!("unexpected supported stop: {error:?}"),
+    }
+}
+
+fn stopped(error: StartupError) -> mactype_service_contract::StructuredServiceError {
+    match error {
+        StartupError::Stopped(error) => error,
+        StartupError::Failed(error) => panic!("unexpected startup failure: {error:?}"),
+    }
+}
 
 #[test]
 fn initializer_rejects_an_oversized_active_profile_pointer_before_parsing() {
@@ -22,6 +36,7 @@ fn initializer_rejects_an_oversized_active_profile_pointer_before_parsing() {
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("oversized active profile pointer must fail initialization");
 
@@ -40,6 +55,7 @@ fn initializer_rejects_an_oversized_runtime_pointer_before_parsing() {
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("oversized runtime pointer must fail initialization");
 
@@ -94,6 +110,7 @@ fn initializer_reports_the_verified_protected_active_profile_digest() {
     .unwrap();
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("tampered profile must fail initialization");
     assert_eq!(error.code, "active-profile-tampered");
@@ -110,6 +127,7 @@ fn initializer_reports_an_absent_generated_runtime_profile() {
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(stopped)
         .err()
         .expect("the supported stopped runtime has no generated profile");
 
@@ -145,6 +163,7 @@ fn initializer_rejects_a_dll_adjacent_profile_that_differs_from_the_active_gener
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("mismatched runtime profile must fail initialization");
 
@@ -181,6 +200,7 @@ fn initializer_refuses_ready_while_a_durable_activation_recovery_is_pending() {
 
     let error = ProtectedProfileInitializer::new(paths.clone())
         .initialize()
+        .map_err(failed)
         .err()
         .expect("pending activation recovery must prevent Ready");
     assert_eq!(error.code, "activation-recovery-required");
@@ -189,6 +209,7 @@ fn initializer_refuses_ready_while_a_durable_activation_recovery_is_pending() {
     fs::write(paths.runtime_activation_journal(), b"pending").unwrap();
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("pending runtime recovery must prevent Ready");
     assert_eq!(error.code, "activation-recovery-required");
@@ -209,6 +230,7 @@ fn initializer_refuses_a_runtime_activation_receipt_for_a_different_candidate() 
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("a receipt for a different runtime candidate must prevent Ready");
 
@@ -230,6 +252,7 @@ fn initializer_refuses_a_stale_matching_receipt_without_a_durable_commit_phase()
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("a stale matching receipt without an explicit commit must prevent Ready");
 
@@ -254,6 +277,7 @@ fn initializer_refuses_legacy_uncommitted_and_rollback_required_receipts() {
         fs::write(paths.runtime_activation_journal(), receipt).unwrap();
         let error = ProtectedProfileInitializer::new(paths.clone())
             .initialize()
+            .map_err(failed)
             .err()
             .expect("legacy and uncommitted activation receipts must prevent Ready");
         assert_eq!(error.code, "activation-recovery-required");
@@ -266,6 +290,7 @@ fn initializer_does_not_claim_ready_without_an_active_generation() {
     let paths = tree.paths().clone();
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(stopped)
         .err()
         .expect("missing active profile must fail initialization");
     assert_eq!(error.code, ACTIVE_PROFILE_ABSENT_CODE);
@@ -283,6 +308,7 @@ HintingMode=0
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(stopped)
         .err()
         .expect("nothing has been published, so the start must end as a supported stop");
 
@@ -317,6 +343,7 @@ HintingMode=0
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("a dangling pointer is a broken installation");
 
@@ -337,6 +364,7 @@ HintingMode=0
 
     let error = ProtectedProfileInitializer::new(paths)
         .initialize()
+        .map_err(failed)
         .err()
         .expect("a pending activation journal must fail closed");
 

@@ -81,21 +81,19 @@ pub struct ProcessAttemptRecord {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionChange {
-    pub event_type: u32,
+    pub event_type: crate::SessionEvent,
     pub session_id: u32,
 }
 
 impl SessionChange {
-    const OVERFLOW_EVENT_TYPE: u32 = u32::MAX;
-
     pub const fn overflow() -> Self {
         Self {
-            event_type: Self::OVERFLOW_EVENT_TYPE,
+            event_type: crate::SessionEvent::Overflow,
             session_id: 0,
         }
     }
 
     pub const fn is_overflow(self) -> bool {
-        self.event_type == Self::OVERFLOW_EVENT_TYPE
+        matches!(self.event_type, crate::SessionEvent::Overflow)
     }
 }

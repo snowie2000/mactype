@@ -262,12 +262,12 @@ fn session_changes_retain_other_sessions_and_overflow_clears_all_deferrals() {
 
     orchestrator.handle_pid_at(42, start).unwrap();
     orchestrator.handle_session_change(SessionChange {
-        event_type: 6,
+        event_type: mactype_service_host::SessionEvent::Logoff,
         session_id: 3,
     });
     assert_eq!(orchestrator.deferred_targets().len(), 1);
     orchestrator.handle_session_change(SessionChange {
-        event_type: 6,
+        event_type: mactype_service_host::SessionEvent::Logoff,
         session_id: 2,
     });
     assert!(orchestrator.deferred_targets().is_empty());

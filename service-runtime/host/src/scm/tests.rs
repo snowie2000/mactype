@@ -43,21 +43,21 @@ fn session_event_queue_preserves_a_burst_instead_of_overwriting_it() {
     assert_eq!(
         queue.pop(),
         Some(SessionChange {
-            event_type: 5,
+            event_type: crate::SessionEvent::Logon,
             session_id: 10,
         })
     );
     assert_eq!(
         queue.pop(),
         Some(SessionChange {
-            event_type: 6,
+            event_type: crate::SessionEvent::Logoff,
             session_id: 11,
         })
     );
     assert_eq!(
         queue.pop(),
         Some(SessionChange {
-            event_type: 7,
+            event_type: crate::SessionEvent::Lock,
             session_id: 12,
         })
     );

@@ -14,14 +14,14 @@ fn service_control_accepts_stop_shutdown_and_session_change_only() {
     assert_eq!(
         ServiceControl::from_raw(14, 5),
         Some(ServiceControl::SessionChange {
-            event_type: 5,
+            event_type: mactype_service_host::SessionEvent::Logon,
             session_id: 0,
         })
     );
     assert_eq!(
         ServiceControl::from_session_change(6, 7),
         ServiceControl::SessionChange {
-            event_type: 6,
+            event_type: mactype_service_host::SessionEvent::Logoff,
             session_id: 7,
         }
     );

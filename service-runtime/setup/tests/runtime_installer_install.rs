@@ -8,7 +8,7 @@ mod support;
 use std::fs;
 
 use mactype_service_contract::SourceMetadata;
-use mactype_service_host::{ProtectedProfileInitializer, RuntimeInitializer};
+use mactype_service_host::{ProtectedProfileInitializer, RuntimeInitializer, StartupError};
 use mactype_service_setup::{ProfileStore, RuntimeInstaller, SetupError};
 
 use active_support::active_version;
@@ -95,6 +95,7 @@ fn production_profile_initializer_validates_the_candidate_during_activation_heal
             let initialized = ProtectedProfileInitializer::new(paths.clone())
                 .initialize()
                 .map_err(|error| {
+                    let (StartupError::Failed(error) | StartupError::Stopped(error)) = error;
                     SetupError::Runtime(format!(
                         "production profile initialization failed at {}: {}",
                         error.code, error.message

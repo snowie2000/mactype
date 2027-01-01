@@ -69,7 +69,7 @@ pub use orchestration_runtime::{
 pub use profile_runtime::{ACTIVE_PROFILE_ABSENT_CODE, ProtectedProfileInitializer};
 pub use runtime::{
     HealthPublisher, HostError, InitializedRuntime, RuntimeDriver, RuntimeHealthReporter,
-    RuntimeInitializer, ServiceRuntime, StopSignal,
+    RuntimeInitializer, ServiceRuntime, StartupError, StopSignal,
 };
 pub use runtime_assets::{ProtectedRuntimeAssets, RUNTIME_PROFILE_ABSENT_CODE};
 pub use startup_safety::{LegacyServiceRuntimeState, StartupSafetySnapshot};
@@ -113,4 +113,4 @@ pub fn run_service_process() -> std::io::Result<()> {
         "the service host requires Windows SCM",
     ))
 }
-pub use control::{ACCEPTED_CONTROL_MASK, ServiceControl};
+pub use control::{ACCEPTED_CONTROL_MASK, ServiceControl, SessionEvent};

@@ -7,19 +7,9 @@ use super::{
     HealthPublisher, HostError, RuntimeHealthReporter, RuntimeInitializer, ServiceRuntime,
     StopSignal,
 };
-use crate::{
-    ACTIVE_PROFILE_ABSENT_CODE, HostEvent, RUNTIME_PROFILE_ABSENT_CODE, ServiceStatus,
-    StatusReporter,
-};
+use crate::{HostEvent, ServiceStatus, StartupError, StatusReporter};
 
 const ERROR_SERVICE_SPECIFIC_ERROR: u32 = 1066;
-
-fn is_supported_stopped_state(error: &StructuredServiceError) -> bool {
-    matches!(
-        error.code.as_str(),
-        ACTIVE_PROFILE_ABSENT_CODE | RUNTIME_PROFILE_ABSENT_CODE
-    )
-}
 
 impl ServiceRuntime<'_> {
     pub fn run(
@@ -56,10 +46,10 @@ impl ServiceRuntime<'_> {
 
         let mut initialized = match initializer.initialize() {
             Ok(initialized) => initialized,
-            Err(error) if is_supported_stopped_state(&error) => {
+            Err(StartupError::Stopped(error)) => {
                 return self.report_supported_stop(status, health, &error);
             }
-            Err(error) => {
+            Err(StartupError::Failed(error)) => {
                 self.report_failure(status, health, &error);
                 return Err(HostError::Runtime(error));
             }

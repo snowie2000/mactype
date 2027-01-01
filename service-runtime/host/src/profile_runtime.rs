@@ -10,7 +10,7 @@ use mactype_service_contract::{
 
 use crate::active_generation::{self, ActiveRuntimeGeneration};
 use crate::protected_path::{MAX_POINTER_BYTES, has_reparse_ancestor, read_bounded_regular_file};
-use crate::{InitializedRuntime, RuntimeInitializer};
+use crate::{InitializedRuntime, RuntimeInitializer, StartupError};
 
 pub const ACTIVE_PROFILE_ABSENT_CODE: &str = "active-profile-absent";
 
@@ -23,10 +23,10 @@ impl ProtectedProfileInitializer {
         Self { paths }
     }
 
-    pub(crate) fn prepare(&self) -> Result<PreparedProfileInitialization, StructuredServiceError> {
+    pub(crate) fn prepare(&self) -> Result<PreparedProfileInitialization, StartupError> {
         if self.paths.profile_activation_journal().exists() {
             reject_reparse(self.paths.profile_activation_journal())?;
-            return Err(activation_recovery_required());
+            return Err(activation_recovery_required().into());
         }
         let committed_runtime = committed_runtime_activation(&self.paths)?;
         let verified_profile = if committed_runtime.is_none() {
@@ -61,13 +61,13 @@ impl ProtectedProfileInitializer {
         &self,
         prepared: PreparedProfileInitialization,
         generation: &ActiveRuntimeGeneration,
-    ) -> Result<InitializedRuntime, StructuredServiceError> {
+    ) -> Result<InitializedRuntime, StartupError> {
         if prepared
             .committed_runtime
             .as_ref()
             .is_some_and(|pointer| pointer != generation.pointer())
         {
-            return Err(activation_recovery_required());
+            return Err(activation_recovery_required().into());
         }
 
         let verified_profile = match prepared.verified_profile {
@@ -75,11 +75,10 @@ impl ProtectedProfileInitializer {
             None => self.verify_active_profile()?,
         };
 
-        match crate::runtime_assets::validate_runtime_file_set(generation.root()) {
-            Err(error) if error.code == crate::runtime_assets::RUNTIME_PROFILE_ABSENT_CODE => {
-                return Err(error);
-            }
-            _ => {}
+        if let Err(error @ StartupError::Stopped(_)) =
+            crate::runtime_assets::validate_runtime_file_set(generation.root())
+        {
+            return Err(error);
         }
         let runtime_profile = generation.root().join("MacType.ini");
         let runtime_bytes = read_bounded_runtime_profile(&runtime_profile)?;
@@ -90,7 +89,8 @@ impl ProtectedProfileInitializer {
                 "runtime-profile-mismatch",
                 "the DLL-adjacent generated MacType.ini does not match the active profile",
                 None,
-            ));
+            )
+            .into());
         }
 
         Ok(InitializedRuntime::ready(
@@ -104,29 +104,29 @@ impl ProtectedProfileInitializer {
         ))
     }
 
-    fn verify_active_profile(&self) -> Result<VerifiedProfile, StructuredServiceError> {
+    fn verify_active_profile(&self) -> Result<VerifiedProfile, StartupError> {
         let active_profile = self.paths.active_profile();
         reject_reparse(active_profile)?;
         let pointer_bytes =
             read_bounded_regular_file(active_profile, MAX_POINTER_BYTES).map_err(|error| {
                 if error.kind() == io::ErrorKind::NotFound {
-                    StructuredServiceError::new(
+                    StartupError::Stopped(StructuredServiceError::new(
                         ACTIVE_PROFILE_ABSENT_CODE,
                         "no profile has been published yet, so the service stays stopped until setup publishes one",
                         None,
-                    )
+                    ))
                 } else if error.kind() == io::ErrorKind::InvalidData {
                     StructuredServiceError::new(
                         "active-profile-invalid",
                         "the protected active profile pointer is not a bounded regular file",
                         None,
-                    )
+                    ).into()
                 } else {
                     StructuredServiceError::new(
                         "active-profile-unavailable",
                         "the protected active profile pointer could not be read",
                         None,
-                    )
+                    ).into()
                 }
             })?;
         let pointer: GenerationPointer = serde_json::from_slice(&pointer_bytes).map_err(|_| {
@@ -174,7 +174,8 @@ impl ProtectedProfileInitializer {
                 "active-profile-tampered",
                 "the protected profile digest does not match its generation",
                 None,
-            ));
+            )
+            .into());
         }
         Ok(VerifiedProfile {
             bytes,
@@ -184,7 +185,7 @@ impl ProtectedProfileInitializer {
 }
 
 impl RuntimeInitializer for ProtectedProfileInitializer {
-    fn initialize(&self) -> Result<InitializedRuntime, StructuredServiceError> {
+    fn initialize(&self) -> Result<InitializedRuntime, StartupError> {
         let prepared = self.prepare()?;
         let generation = self.resolve_generation(&prepared)?;
         self.initialize_with_generation(prepared, &generation)
@@ -347,7 +348,7 @@ mod tests {
 
         let error = match initializer.initialize_with_generation(prepared, &generation) {
             Ok(_) => panic!("the committed receipt does not own the resolved runtime binding"),
-            Err(error) => error,
+            Err(error) => error.into_error(),
         };
 
         assert_eq!(error.code, "activation-recovery-required");

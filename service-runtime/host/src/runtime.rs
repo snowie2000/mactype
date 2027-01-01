@@ -10,8 +10,28 @@ pub trait HealthPublisher: Send + Sync {
     fn publish(&self, report: &mactype_service_contract::HealthReport) -> io::Result<()>;
 }
 
+#[derive(Debug, Clone)]
+pub enum StartupError {
+    Stopped(StructuredServiceError),
+    Failed(StructuredServiceError),
+}
+
+impl From<StructuredServiceError> for StartupError {
+    fn from(error: StructuredServiceError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl StartupError {
+    pub(crate) fn into_error(self) -> StructuredServiceError {
+        match self {
+            Self::Stopped(error) | Self::Failed(error) => error,
+        }
+    }
+}
+
 pub trait RuntimeInitializer: Send + Sync {
-    fn initialize(&self) -> Result<InitializedRuntime, StructuredServiceError>;
+    fn initialize(&self) -> Result<InitializedRuntime, StartupError>;
 }
 
 pub trait StopSignal: Send + Sync {

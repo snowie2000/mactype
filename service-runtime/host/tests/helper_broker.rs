@@ -112,17 +112,11 @@ fn fixed_helper_broker_selects_architecture_and_emits_only_the_strict_cli_contra
     );
 }
 
-struct ErrorLauncher {
-    kind: std::io::ErrorKind,
-    stage: HelperLaunchStage,
-}
+struct ErrorLauncher<F>(F);
 
-impl HelperLauncher for ErrorLauncher {
+impl<F: Fn() -> HelperLaunchError> HelperLauncher for ErrorLauncher<F> {
     fn launch(&self, _invocation: &HelperInvocation) -> Result<HelperOutput, HelperLaunchError> {
-        Err(HelperLaunchError::new(
-            self.stage,
-            std::io::Error::new(self.kind, "synthetic launcher failure"),
-        ))
+        Err((self.0)())
     }
 }
 
@@ -131,10 +125,7 @@ fn interrupted_helper_is_a_service_stop_cancellation() {
     let (_base, assets) = assets();
     let broker = FixedHelperBroker::new(
         &assets,
-        ErrorLauncher {
-            kind: std::io::ErrorKind::Interrupted,
-            stage: HelperLaunchStage::BeforeResume,
-        },
+        ErrorLauncher(|| HelperLaunchError::service_stop(HelperLaunchStage::BeforeResume, "stop")),
         discard_events(),
     );
     let result = broker.inject(&InjectionRequest {
@@ -157,10 +148,12 @@ fn before_resume_launch_failure_never_claims_unknown_target_cleanup() {
     let (_base, assets) = assets();
     let broker = FixedHelperBroker::new(
         &assets,
-        ErrorLauncher {
-            kind: std::io::ErrorKind::InvalidInput,
-            stage: HelperLaunchStage::BeforeResume,
-        },
+        ErrorLauncher(|| {
+            HelperLaunchError::new(
+                HelperLaunchStage::BeforeResume,
+                std::io::ErrorKind::InvalidInput.into(),
+            )
+        }),
         discard_events(),
     );
     let result = broker.inject(&InjectionRequest {
@@ -184,10 +177,7 @@ fn post_resume_service_stop_is_terminal_cleanup_unknown() {
     let (_base, assets) = assets();
     let broker = FixedHelperBroker::new(
         &assets,
-        ErrorLauncher {
-            kind: std::io::ErrorKind::Interrupted,
-            stage: HelperLaunchStage::AfterResume,
-        },
+        ErrorLauncher(|| HelperLaunchError::service_stop(HelperLaunchStage::AfterResume, "stop")),
         discard_events(),
     );
     let result = broker.inject(&InjectionRequest {
@@ -210,10 +200,7 @@ fn absolute_helper_timeout_is_terminal_cleanup_unknown() {
     let (_base, assets) = assets();
     let broker = FixedHelperBroker::new(
         &assets,
-        ErrorLauncher {
-            kind: std::io::ErrorKind::TimedOut,
-            stage: HelperLaunchStage::AfterResume,
-        },
+        ErrorLauncher(|| HelperLaunchError::deadline(HelperLaunchStage::AfterResume, "timeout")),
         discard_events(),
     );
     let result = broker.inject(&InjectionRequest {

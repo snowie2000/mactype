@@ -60,12 +60,40 @@ pub enum HelperLaunchStage {
 #[derive(Debug)]
 pub struct HelperLaunchError {
     stage: HelperLaunchStage,
+    cause: HelperLaunchCause,
     source: io::Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HelperLaunchCause {
+    ServiceStop,
+    Deadline,
+    Io,
 }
 
 impl HelperLaunchError {
     pub fn new(stage: HelperLaunchStage, source: io::Error) -> Self {
-        Self { stage, source }
+        Self {
+            stage,
+            cause: HelperLaunchCause::Io,
+            source,
+        }
+    }
+
+    pub fn service_stop(stage: HelperLaunchStage, message: &'static str) -> Self {
+        Self {
+            stage,
+            cause: HelperLaunchCause::ServiceStop,
+            source: io::Error::new(io::ErrorKind::Interrupted, message),
+        }
+    }
+
+    pub fn deadline(stage: HelperLaunchStage, message: &'static str) -> Self {
+        Self {
+            stage,
+            cause: HelperLaunchCause::Deadline,
+            source: io::Error::new(io::ErrorKind::TimedOut, message),
+        }
     }
 
     pub fn after_resume(source: io::Error) -> Self {
@@ -268,34 +296,35 @@ where
         let invocation = self.invocation(request);
         let result = match self.launcher.launch(&invocation) {
             Ok(output) => parse_output(request, output),
-            Err(error)
-                if error.stage() == HelperLaunchStage::BeforeResume
-                    && error.kind() == io::ErrorKind::Interrupted =>
-            {
+            Err(error) => {
+                let (disposition, code) = match (error.stage(), error.cause) {
+                    (HelperLaunchStage::BeforeResume, HelperLaunchCause::ServiceStop) => (
+                        BrokerDisposition::Cancelled,
+                        "helper-cancelled-service-stop",
+                    ),
+                    (HelperLaunchStage::BeforeResume, _) => (
+                        BrokerDisposition::LaunchFailed,
+                        "helper-launch-failed-before-resume",
+                    ),
+                    (HelperLaunchStage::AfterResume, HelperLaunchCause::ServiceStop) => (
+                        BrokerDisposition::Rejected,
+                        "helper-service-stop-cleanup-unknown",
+                    ),
+                    (HelperLaunchStage::AfterResume, HelperLaunchCause::Deadline) => (
+                        BrokerDisposition::Rejected,
+                        "helper-absolute-timeout-cleanup-unknown",
+                    ),
+                    (HelperLaunchStage::AfterResume, HelperLaunchCause::Io) => (
+                        BrokerDisposition::Rejected,
+                        "helper-launch-failed-cleanup-unknown",
+                    ),
+                };
                 BrokerResult {
-                    disposition: BrokerDisposition::Cancelled,
-                    code: "helper-cancelled-service-stop".to_owned(),
+                    disposition,
+                    code: code.to_owned(),
                     win32_error: error.raw_os_error().map(|code| code as u32),
                 }
             }
-            Err(error) => BrokerResult {
-                disposition: if error.stage() == HelperLaunchStage::BeforeResume {
-                    BrokerDisposition::LaunchFailed
-                } else {
-                    BrokerDisposition::Rejected
-                },
-                code: if error.stage() == HelperLaunchStage::BeforeResume {
-                    "helper-launch-failed-before-resume"
-                } else if error.kind() == io::ErrorKind::Interrupted {
-                    "helper-service-stop-cleanup-unknown"
-                } else if error.kind() == io::ErrorKind::TimedOut {
-                    "helper-absolute-timeout-cleanup-unknown"
-                } else {
-                    "helper-launch-failed-cleanup-unknown"
-                }
-                .to_owned(),
-                win32_error: error.raw_os_error().map(|code| code as u32),
-            },
         };
         if result.code.ends_with("-cleanup-unknown")
             || matches!(

@@ -54,7 +54,7 @@ impl SessionEventQueue {
                     .store(index.wrapping_add(1), Ordering::Relaxed);
                 let raw = encoded - 1;
                 return Some(SessionChange {
-                    event_type: (raw >> 32) as u32,
+                    event_type: crate::SessionEvent::from_raw((raw >> 32) as u32),
                     session_id: raw as u32,
                 });
             }

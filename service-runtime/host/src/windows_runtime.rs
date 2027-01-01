@@ -20,7 +20,7 @@ impl WindowsOpenServiceInitializer {
 }
 
 impl RuntimeInitializer for WindowsOpenServiceInitializer {
-    fn initialize(&self) -> Result<InitializedRuntime, StructuredServiceError> {
+    fn initialize(&self) -> Result<InitializedRuntime, crate::StartupError> {
         let profile_initializer = ProtectedProfileInitializer::new(self.paths.clone());
         let prepared_profile = profile_initializer.prepare()?;
         let generation = profile_initializer.resolve_generation(&prepared_profile)?;
@@ -42,6 +42,7 @@ impl RuntimeInitializer for WindowsOpenServiceInitializer {
             Box::new(broker),
             self.events.clone(),
         )
+        .map_err(Into::into)
     }
 }
 

@@ -14,7 +14,7 @@ use mactype_service_platform::{
 use windows_sys::Win32::Foundation::{ERROR_CANCELLED, STILL_ACTIVE};
 
 use crate::{
-    HelperInvocation, HelperLaunchError, HelperLauncher, HelperOutput,
+    HelperInvocation, HelperLaunchError, HelperLaunchStage, HelperLauncher, HelperOutput,
     helper_broker::MAX_HELPER_OUTPUT_BYTES,
 };
 
@@ -46,11 +46,10 @@ impl WindowsHelperLauncher {
         F: FnOnce(usize) -> Vec<OsString>,
     {
         if (self.stop_requested)() {
-            return Err(io::Error::new(
-                io::ErrorKind::Interrupted,
+            return Err(HelperLaunchError::service_stop(
+                HelperLaunchStage::BeforeResume,
                 "service stop was requested before helper launch",
-            )
-            .into());
+            ));
         }
         let deadline = Instant::now() + invocation.timeout;
         let job = JobObject::single_process_kill_on_close()?;
@@ -67,11 +66,10 @@ impl WindowsHelperLauncher {
         let null_device = null_device()?;
         let arguments = arguments_for_handle(target.handle().raw_value());
         if (self.stop_requested)() {
-            return Err(io::Error::new(
-                io::ErrorKind::Interrupted,
+            return Err(HelperLaunchError::service_stop(
+                HelperLaunchStage::BeforeResume,
                 "service stop was requested before helper process creation",
-            )
-            .into());
+            ));
         }
 
         let child = SuspendedChild::create(&ProcessLaunch {
@@ -98,17 +96,16 @@ impl WindowsHelperLauncher {
         if (self.stop_requested)() {
             let child = child.abandon();
             job.terminate(ERROR_CANCELLED)?;
-            confirm_terminated(&child, deadline)?;
-            return Err(io::Error::new(
-                io::ErrorKind::Interrupted,
+            confirm_terminated(&child, deadline, HelperLaunchStage::BeforeResume)?;
+            return Err(HelperLaunchError::service_stop(
+                HelperLaunchStage::BeforeResume,
                 "service stop was requested before helper resume",
-            )
-            .into());
+            ));
         }
         if let Err(error) = child.start() {
             let child = child.abandon();
             job.terminate(error.raw_os_error().unwrap_or(1) as u32)?;
-            confirm_terminated(&child, deadline)?;
+            confirm_terminated(&child, deadline, HelperLaunchStage::BeforeResume)?;
             return Err(error.into());
         }
         let child_process = child.into_process();
@@ -151,22 +148,25 @@ fn wait_for_helper(
             let cleanup_deadline = deadline.min(Instant::now() + TERMINATION_CONFIRMATION);
             job.terminate(ERROR_CANCELLED)
                 .map_err(HelperLaunchError::after_resume)?;
-            confirm_terminated(child_process, cleanup_deadline)
-                .map_err(HelperLaunchError::after_resume)?;
-            return Err(HelperLaunchError::after_resume(io::Error::new(
-                io::ErrorKind::Interrupted,
+            confirm_terminated(
+                child_process,
+                cleanup_deadline,
+                HelperLaunchStage::AfterResume,
+            )?;
+            return Err(HelperLaunchError::service_stop(
+                HelperLaunchStage::AfterResume,
                 "service stop terminated an in-flight helper with unknown target cleanup",
-            )));
+            ));
         }
         let remaining = execution_deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             job.terminate(1460)
                 .map_err(HelperLaunchError::after_resume)?;
-            confirm_terminated(child_process, deadline).map_err(HelperLaunchError::after_resume)?;
-            return Err(HelperLaunchError::after_resume(io::Error::new(
-                io::ErrorKind::TimedOut,
+            confirm_terminated(child_process, deadline, HelperLaunchStage::AfterResume)?;
+            return Err(HelperLaunchError::deadline(
+                HelperLaunchStage::AfterResume,
                 "helper exceeded its absolute launch timeout",
-            )));
+            ));
         }
         match child_process.wait(Some(wait_slice(remaining))) {
             Ok(WaitOutcome::Signaled) => break,
@@ -200,17 +200,21 @@ fn wait_slice(remaining: Duration) -> Duration {
     Duration::from_millis((remaining.min(WAIT_SLICE).as_millis() as u64).max(1))
 }
 
-fn terminate_unassigned_child(child: &Process, deadline: Instant) -> io::Result<()> {
+fn terminate_unassigned_child(child: &Process, deadline: Instant) -> Result<(), HelperLaunchError> {
     child.terminate(1)?;
-    confirm_terminated(child, deadline)
+    confirm_terminated(child, deadline, HelperLaunchStage::BeforeResume)
 }
 
-fn confirm_terminated(child: &Process, deadline: Instant) -> io::Result<()> {
+fn confirm_terminated(
+    child: &Process,
+    deadline: Instant,
+    stage: HelperLaunchStage,
+) -> Result<(), HelperLaunchError> {
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return Err(io::Error::new(
-                io::ErrorKind::TimedOut,
+            return Err(HelperLaunchError::deadline(
+                stage,
                 "helper process termination could not be confirmed within the absolute bound",
             ));
         }
@@ -218,9 +222,12 @@ fn confirm_terminated(child: &Process, deadline: Instant) -> io::Result<()> {
             Ok(WaitOutcome::Signaled) => return Ok(()),
             Ok(WaitOutcome::TimedOut) => continue,
             Ok(WaitOutcome::Abandoned) => {
-                return Err(io::Error::other("unexpected helper cleanup wait result"));
+                return Err(HelperLaunchError::new(
+                    stage,
+                    io::Error::other("unexpected helper cleanup wait result"),
+                ));
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(HelperLaunchError::new(stage, error)),
         }
     }
 }

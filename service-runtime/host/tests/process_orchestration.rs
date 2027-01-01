@@ -626,7 +626,7 @@ fn wts_logoff_clears_dedupe_state_for_that_session() {
     );
 
     orchestrator.handle_session_change(SessionChange {
-        event_type: 6,
+        event_type: mactype_service_host::SessionEvent::Logoff,
         session_id: 2,
     });
 
