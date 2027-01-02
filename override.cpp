@@ -1385,6 +1385,8 @@ ETO_TRY();
 	FREETYPE_PARAMS params(fuOptions & ~ETO_OPAQUE, hdc, &lf, otm);
 	if (bZoomedDC)
 		params.charExtra = DCTrans->TransformXAB(params.charExtra);
+	if (!SyslpDx && lpDx)	// the widths measured above already include the extra spacing
+		params.charExtra = 0;
 	SetTextCharacterExtra(hCanvasDC, params.charExtra);
 	BITMAP bm;
 	HBITMAP hbmpSrc = (HBITMAP)GetCurrentObject(hdc, OBJ_BITMAP);
