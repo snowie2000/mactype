@@ -711,4 +711,19 @@ BOOL WINAPI  DllMain(HINSTANCE instance, DWORD reason, LPVOID lpReserved)
 		return FALSE;
 	}
 }
+
+// On process exit the CRT entry point runs the destructors of all globals
+// (FontCache, DCArray, ...) after DllMain returns, but the hooks are still installed.
+// DLLs that were initialized before this one are detached later and can still call
+// hooked functions: comctl32 calls DeleteObject, which would then search the destroyed
+// FontCache. The process is going away, so skip the CRT teardown. FreeLibrary
+// (reserved == NULL) still takes the normal path, where hook_term() removes the hooks.
+extern "C" BOOL WINAPI _DllMainCRTStartup(HINSTANCE instance, DWORD reason, LPVOID reserved);
+#pragma comment(linker, "/ENTRY:MacTypeDllEntry")
+extern "C" BOOL WINAPI MacTypeDllEntry(HINSTANCE instance, DWORD reason, LPVOID reserved)
+{
+	if (reason == DLL_PROCESS_DETACH && reserved != NULL)
+		return DllMain(instance, reason, reserved);
+	return _DllMainCRTStartup(instance, reason, reserved);
+}
 //EOF
