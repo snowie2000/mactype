@@ -396,29 +396,33 @@ HFONT WINAPI IMPL_CreateFontIndirectA(CONST LOGFONTA *lplfA)
 */
 
 //Snowie!!
-LPCWSTR GetCachedFont(HFONT lFont)
+// Copy the names out under the lock; another thread may delete the entry any time.
+static bool CopyCachedFont(HFONT lFont, LPWSTR real, LPWSTR gdi)
 {
+	CCriticalSectionLock __lock(CCriticalSectionLock::CS_CACHEDFONT);
 	CFontCache::const_iterator it= FontCache.find(lFont);
 	if (it==FontCache.end())
-		return NULL;
-	else
-		return it->second->lpRealName;
+		return false;
+	if (real) StringCchCopyW(real, LF_FACESIZE, it->second->lpRealName);
+	if (gdi) StringCchCopyW(gdi, LF_FACESIZE, it->second->lpGDIName);
+	return true;
 }
 
-LPCWSTR GetCachedFontLocale(HFONT lFont)
+// A text face answer that fits the caller's buffer, counted the way GDI does.
+static int ReturnTextFace(LPCWSTR face, int c, LPWSTR lpName, int nSize)
 {
-	CFontCache::const_iterator it= FontCache.find(lFont);
-	if (it==FontCache.end())
-		return NULL;
-	else
-		return it->second->lpGDIName;
+	const int need = (int)wcslen(face) + 1;
+	if (!lpName) return need;
+	if (c <= 0) return nSize;
+	StringCchCopyW(lpName, c, face);
+	return Min(c, need);
 }
 
 void AddToCachedFont(HFONT lfont, LPWSTR lpFaceName, LPWSTR lpGDIName)
 {
 	if (!lfont) return;	//不可以添加空节点
 	CCriticalSectionLock __lock(CCriticalSectionLock::CS_CACHEDFONT);
-	if (GetCachedFont(lfont)) return;	//已经存在的字体
+	if (FontCache.count(lfont)) return;	//已经存在的字体
 	FontCache[lfont] = new CFontSubResult(lpFaceName, lpGDIName);
 }
 
@@ -441,12 +445,9 @@ int WINAPI IMPL_GetTextFaceAliasW(HDC hdc, int nLen, LPWSTR lpAliasW)
 	//LOGFONT lf, lf2;
 	//StringCchCopy(lf.lfFaceName, LF_FACESIZE, lpAliasW);
 	//LOGFONT * lplf = &lf;
-	LPCWSTR fontcache=GetCachedFont(GetCurrentFont(hdc));
-	if (fontcache){
-		if (lpAliasW)
-			StringCchCopy(lpAliasW, LF_FACESIZE, fontcache);
-		bResult = wcslen(fontcache)+1;
-	}
+	WCHAR face[LF_FACESIZE];
+	if (CopyCachedFont(GetCurrentFont(hdc), face, NULL))
+		bResult = ReturnTextFace(face, nLen, lpAliasW, bResult);
 	return bResult;
 }
 
@@ -560,36 +561,26 @@ DWORD WINAPI IMPL_GetGlyphOutlineA(__in HDC hdc, __in UINT uChar, __in UINT fuFo
 int WINAPI IMPL_GetTextFaceW( __in HDC hdc, __in int c, __out_ecount_part_opt(c, return)  LPWSTR lpName)
 {
 	int nSize = ORIG_GetTextFaceW(hdc, c, lpName);
-	LPCWSTR fontcache=GetCachedFontLocale(GetCurrentFont(hdc));
-	
-	if (fontcache){
-		if (lpName) {
-			int len = Min(LF_FACESIZE, c);
-			StringCchCopy(lpName, len, fontcache);
-			nSize = (int)wcslen(fontcache) > len ? len : wcslen(fontcache) + 1;
-		}
-		else {
-			// a request for the size of font
-			nSize = Min(LF_FACESIZE, (int)wcslen(fontcache)+1);
-		}
-	}
+	WCHAR face[LF_FACESIZE];
+	if (CopyCachedFont(GetCurrentFont(hdc), NULL, face))
+		nSize = ReturnTextFace(face, c, lpName, nSize);
 	return nSize;
 }
 
 int WINAPI IMPL_GetTextFaceA( __in HDC hdc, __in int c, __out_ecount_part_opt(c, return)  LPSTR lpName)
 {
 	int nSize = ORIG_GetTextFaceA(hdc, c, lpName);
-	LPCWSTR fontcache=GetCachedFontLocale(GetCurrentFont(hdc));
-	if (fontcache){
-		//int len=Min(LF_FACESIZE, c);
-		size_t _Dsize = 2 * wcslen(fontcache) + 1;
-		char *_Dest = new char[_Dsize];
-		memset(_Dest,0,_Dsize);
-		int len =wcstombs(_Dest, fontcache, _Dsize);
-		if (lpName)
-			StringCchCopyA(lpName, LF_FACESIZE, _Dest);
-		delete[] _Dest;
-		nSize = len+1;
+	WCHAR face[LF_FACESIZE];
+	char faceA[4 * LF_FACESIZE];
+	if (CopyCachedFont(GetCurrentFont(hdc), NULL, face)) {
+		// wcstombs follows the C locale and fails on Chinese names
+		const int need = WideCharToMultiByte(CP_ACP, 0, face, -1, faceA, sizeof(faceA), NULL, NULL);
+		if (need > 0 && !lpName)
+			nSize = need;
+		else if (need > 0 && c > 0) {
+			StringCchCopyA(lpName, c, faceA);
+			nSize = Min(c, need) - 1;	// unlike W, the A version does not count the terminator
+		}
 	}
 	return nSize;
 }
@@ -658,16 +649,11 @@ int WINAPI IMPL_GetObjectA(__in HANDLE h, __in int c, __out_bcount_opt(c) LPVOID
 	int ret = ORIG_GetObjectA(h, c, pv);
 	if (ret==sizeof(LOGFONTA))
 	{
-		LPCWSTR fontcache = GetCachedFont((HFONT)h);
-		if (fontcache && pv)
-		{
-			size_t _Dsize = 2 * wcslen(fontcache) + 1;
-			char *_Dest = new char[_Dsize];
-			memset(_Dest,0,_Dsize);
-			wcstombs(_Dest,fontcache,_Dsize);
-			StringCchCopyA(((LOGFONTA*)pv)->lfFaceName, LF_FACESIZE, _Dest);
-			delete []_Dest;
-		}
+		WCHAR face[LF_FACESIZE];
+		char faceA[4 * LF_FACESIZE];
+		if (pv && CopyCachedFont((HFONT)h, face, NULL) &&
+			WideCharToMultiByte(CP_ACP, 0, face, -1, faceA, sizeof(faceA), NULL, NULL) > 0)
+			StringCchCopyA(((LOGFONTA*)pv)->lfFaceName, LF_FACESIZE, faceA);
 	}
 	return ret;
 }
@@ -677,11 +663,8 @@ int WINAPI IMPL_GetObjectW(__in HANDLE h, __in int c, __out_bcount_opt(c) LPVOID
 	int ret = ORIG_GetObjectW(h, c, pv);
 	if (ret==sizeof(LOGFONTW))
 	{
-		LPCWSTR fontcache = GetCachedFont((HFONT)h);
-		if (fontcache && pv)
-		{
-			StringCchCopyW(((LOGFONTW*)pv)->lfFaceName, LF_FACESIZE, fontcache);
-		}
+		if (pv)
+			CopyCachedFont((HFONT)h, ((LOGFONTW*)pv)->lfFaceName, NULL);
 	}
 	return ret;
 }
@@ -1755,7 +1738,7 @@ DWORD WINAPI IMPL_GetFontData(_In_ HDC     hdc,
 	DWORD ret = GDI_ERROR;
 	ENUMLOGFONTEXDVW envlf = { 0 };
 	HFONT hCurFont = GetCurrentFont(hdc);
-	if (GetCachedFontLocale(hCurFont) && GetObjectW(hCurFont, sizeof(LOGFONT), &envlf.elfEnumLogfontEx.elfLogFont)) {// call hooked version of GetObject to retrieve font info that the app originally want to create
+	if (CopyCachedFont(hCurFont, NULL, NULL) && GetObjectW(hCurFont, sizeof(LOGFONT), &envlf.elfEnumLogfontEx.elfLogFont)) {// call hooked version of GetObject to retrieve font info that the app originally want to create
 		HDC memdc = CreateCompatibleDC(hdc);
 		HFONT hRealFont = ORIG_CreateFontIndirectExW(&envlf);	// create memorydc and a real font so that we can run GetFontData on it
 		if (hRealFont) {
